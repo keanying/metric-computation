@@ -1,0 +1,2520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>景区客群同比对比大屏</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+<style>
+:root{
+    --bg-deep:#040818;
+    --panel:rgba(14,28,72,.55);
+    --panel-2:rgba(14,28,72,.35);
+    --panel-border:rgba(82,142,255,.22);
+    --line:rgba(82,142,255,.18);
+    --c1:#3ecbff; --c2:#6c8cff; --c3:#ffd166; --c4:#ff5d8f;
+    --c5:#22e0a1; --c6:#b388ff; --c7:#ff9966;
+    --text:#e8efff; --text-2:#9fb3d9; --text-3:#5d77ad;
+    --period-a:#6c8cff;  /* 旧期配色: 蓝紫 */
+    --period-b:#3ecbff;  /* 新期配色: 青蓝 */
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{
+    width:100%;height:100%;
+    background:
+        radial-gradient(ellipse at top, #0e2470 0%, transparent 55%),
+        radial-gradient(ellipse at bottom right, #1a0d4e 0%, transparent 55%),
+        var(--bg-deep);
+    color:var(--text);
+    font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+    overflow:hidden;letter-spacing:.3px;
+}
+body::before{
+    content:"";position:fixed;inset:0;
+    background-image:
+        linear-gradient(rgba(82,142,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(82,142,255,.04) 1px, transparent 1px);
+    background-size:48px 48px;
+    pointer-events:none;
+    mask-image:radial-gradient(ellipse at center, #000 30%, transparent 80%);
+}
+
+.canvas{
+    width:1920px;height:1080px;
+    position:absolute;top:50%;left:50%;
+    transform:translate(-50%,-50%) scale(var(--scale,1));
+    transform-origin:center center;
+    padding:16px 26px;
+    display:grid;
+    grid-template-rows:56px 168px 1fr 1fr;
+    gap:10px;
+}
+
+/* HEADER */
+.header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;position:relative;padding:0 6px;}
+.header::before,.header::after{content:"";position:absolute;bottom:4px;height:2px;width:300px;background:linear-gradient(90deg,transparent,var(--c1) 60%,transparent);}
+.header::before{left:0;} .header::after{right:0;transform:scaleX(-1);}
+.h-left,.h-right{display:flex;gap:12px;align-items:center;color:var(--text-2);font-size:12px;}
+.h-right{justify-content:flex-end;}
+.h-left .tag{padding:3px 9px;border:1px solid var(--panel-border);background:rgba(62,203,255,.06);color:var(--c1);font-size:11px;letter-spacing:1px;}
+.title h1{font-size:26px;font-weight:700;letter-spacing:6px;text-align:center;background:linear-gradient(180deg,#fff 0%,#7fb6ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 30px rgba(62,203,255,.4);}
+.title .sub{text-align:center;font-size:11px;color:var(--text-3);margin-top:2px;letter-spacing:2px;}
+.legend-period{display:flex;gap:14px;align-items:center;font-size:12px;}
+.legend-period .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;}
+.legend-period .a .dot{background:var(--period-a);box-shadow:0 0 6px var(--period-a);}
+.legend-period .b .dot{background:var(--period-b);box-shadow:0 0 6px var(--period-b);}
+.clock{font-family:"DIN Alternate",monospace;font-size:14px;color:var(--c1);}
+
+/* KPI COMPARE ROW (8 cards) */
+.kpi-row{display:grid;grid-template-columns:repeat(8,1fr);gap:9px;}
+.kpi{
+    position:relative;background:var(--panel);border:1px solid var(--panel-border);
+    border-top:3px solid var(--c1);padding:10px 12px;
+    display:flex;flex-direction:column;justify-content:space-between;
+    backdrop-filter:blur(6px);overflow:hidden;
+}
+.kpi::after{content:"";position:absolute;top:0;right:0;width:50px;height:50px;background:radial-gradient(circle at top right, rgba(62,203,255,.2), transparent 70%);}
+.kpi .cat{font-size:10px;color:var(--text-3);letter-spacing:1px;}
+.kpi .lbl{font-size:12px;color:var(--text-2);margin-top:1px;}
+.kpi .dual-value{display:flex;align-items:center;gap:6px;margin-top:6px;}
+.kpi .v-block{display:flex;flex-direction:column;align-items:flex-start;}
+.kpi .v-block .pd-label{font-size:9px;color:var(--text-3);}
+.kpi .v-block .pd-value{font-family:"DIN Alternate",sans-serif;font-size:20px;font-weight:700;line-height:1.1;}
+.kpi .v-block.a .pd-value{color:var(--period-a);}
+.kpi .v-block.b .pd-value{color:var(--period-b);}
+.kpi .arrow{font-size:14px;color:var(--text-3);}
+.kpi .growth-row{
+    margin-top:6px;padding-top:5px;border-top:1px dashed var(--line);
+    display:flex;justify-content:space-between;align-items:center;font-size:11px;
+}
+.kpi .growth{font-family:"DIN Alternate",monospace;font-weight:700;}
+.kpi .growth.up{color:var(--c5);} .kpi .growth.down{color:var(--c4);} .kpi .growth.flat{color:var(--text-2);}
+.kpi .growth::before{content:'▲ ';}
+.kpi .growth.down::before{content:'▼ ';}
+.kpi .growth.flat::before{content:'– ';}
+.kpi .insight{font-size:9px;color:var(--text-3);}
+
+/* MAIN GRID */
+.main{display:grid;grid-template-columns:repeat(12,1fr);gap:10px;min-height:0;}
+.card{position:relative;background:var(--panel);border:1px solid var(--panel-border);padding:8px 12px;display:flex;flex-direction:column;backdrop-filter:blur(6px);overflow:hidden;min-height:0;}
+.card::before,.card::after{content:"";position:absolute;width:10px;height:10px;border-color:var(--c1);border-style:solid;}
+.card::before{top:-1px;left:-1px;border-width:1px 0 0 1px;}
+.card::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0;}
+.card-title{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text);font-weight:500;letter-spacing:1px;margin-bottom:2px;padding:2px 0 3px;border-bottom:1px solid var(--line);}
+.card-title .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--c1);box-shadow:0 0 6px var(--c1);margin-right:6px;vertical-align:middle;}
+.card-title .right{font-size:10px;color:var(--text-3);font-weight:400;letter-spacing:0;}
+.card .chart{flex:1;min-height:0;}
+
+/* Row 1 */
+.c-gender{grid-column:span 2;}
+.c-age{grid-column:span 3;}
+.c-edu{grid-column:span 3;}
+.c-stage{grid-column:span 2;}
+.c-consume{grid-column:span 2;}
+/* Row 2 */
+.c-month{grid-column:span 5;}
+.c-traveldist{grid-column:span 2;}
+.c-scene{grid-column:span 3;}
+.c-source{grid-column:span 2;}
+
+/* 客源列表 (双期并列) */
+.rank-list{display:flex;flex-direction:column;gap:4px;padding:4px 2px 2px;flex:1;overflow:hidden;}
+.rank-row{display:grid;grid-template-columns:16px 1fr auto auto;align-items:center;gap:5px;font-size:10px;}
+.rank-row .rk{width:14px;height:14px;line-height:14px;text-align:center;background:rgba(62,203,255,.15);color:var(--c1);font-weight:700;font-size:9px;border-radius:2px;font-family:"DIN Alternate",monospace;}
+.rank-row .nm{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rank-row .va{color:var(--period-a);font-family:"DIN Alternate",monospace;font-size:10px;}
+.rank-row .vb{color:var(--period-b);font-family:"DIN Alternate",monospace;font-size:10px;font-weight:600;}
+
+.corner{position:absolute;width:18px;height:18px;border:2px solid var(--c1);pointer-events:none;}
+.corner.tl{top:8px;left:12px;border-right:none;border-bottom:none;}
+.corner.tr{top:8px;right:12px;border-left:none;border-bottom:none;}
+.corner.bl{bottom:8px;left:12px;border-right:none;border-top:none;}
+.corner.br{bottom:8px;right:12px;border-left:none;border-top:none;}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+.kpi,.card{animation:fadeUp .6s both;}
+</style>
+</head>
+<body>
+<div class="canvas" id="canvas">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+
+    <header class="header">
+        <div class="h-left">
+            <span class="tag">同比对比大屏</span>
+            <span id="scenicIdLabel">景区ID</span>
+        </div>
+        <div class="title">
+            <h1 id="scenicTitle">客群同比对比驾驶舱</h1>
+            <div class="sub" id="periodSub"></div>
+        </div>
+        <div class="h-right">
+            <div class="legend-period">
+                <span class="a"><span class="dot"></span><span id="legendA"></span></span>
+                <span class="b"><span class="dot"></span><span id="legendB"></span></span>
+            </div>
+            <span class="clock" id="clock"></span>
+        </div>
+    </header>
+
+    <section class="kpi-row" id="kpiRow"></section>
+
+    <!-- Row 1 -->
+    <section class="main">
+        <div class="card c-gender">
+            <div class="card-title"><span><span class="dot"></span>性别构成</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartGender"></div>
+        </div>
+        <div class="card c-age">
+            <div class="card-title"><span><span class="dot"></span>年龄分布</span><span class="right">00-17/18-30/31-45/46-60/60+</span></div>
+            <div class="chart" id="chartAge"></div>
+        </div>
+        <div class="card c-edu">
+            <div class="card-title"><span><span class="dot"></span>学历结构</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartEdu"></div>
+        </div>
+        <div class="card c-stage">
+            <div class="card-title"><span><span class="dot"></span>人生阶段</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartStage"></div>
+        </div>
+        <div class="card c-consume">
+            <div class="card-title"><span><span class="dot"></span>消费水平</span><span class="right">5 档</span></div>
+            <div class="chart" id="chartConsume"></div>
+        </div>
+    </section>
+
+    <!-- Row 2 -->
+    <section class="main">
+        <div class="card c-month">
+            <div class="card-title"><span><span class="dot"></span>月度出游趋势</span><span class="right">双期折线对比</span></div>
+            <div class="chart" id="chartMonth"></div>
+        </div>
+        <div class="card c-traveldist">
+            <div class="card-title"><span><span class="dot"></span>旅游距离偏好</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartDist"></div>
+        </div>
+        <div class="card c-scene">
+            <div class="card-title"><span><span class="dot"></span>景点偏好 TGI</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartScene"></div>
+        </div>
+        <div class="card c-source">
+            <div class="card-title"><span><span class="dot"></span>客源省份 TOP8</span><span class="right">占比双期</span></div>
+            <div class="rank-list" id="srcList"></div>
+        </div>
+    </section>
+</div>
+
+<script>
+const DATA = {
+  "scenic_base_name": "大连圣亚海洋世界",
+  "period_a": {
+    "suffix": "2025H1",
+    "label": "2025年6月1日-8月31日",
+    "scenic_id": "PFTSCD01019994"
+  },
+  "period_b": {
+    "suffix": "2026H1",
+    "label": "2026年6月1日-8月31日",
+    "scenic_id": "PFTSCD01019994"
+  },
+  "kpi_compare": [
+    {
+      "分类": "客源构成",
+      "名称": "本地客群占比",
+      "value_a": 19.44,
+      "value_b": 23.61,
+      "unit": "%",
+      "growth": 4.2,
+      "tgi_a": 100,
+      "tgi_b": 100
+    },
+    {
+      "分类": "客源构成",
+      "名称": "长途游客占比",
+      "value_a": 29.57,
+      "value_b": 28.63,
+      "unit": "%",
+      "growth": -0.9,
+      "tgi_a": 258,
+      "tgi_b": 250
+    },
+    {
+      "分类": "人群属性",
+      "名称": "上班族占比",
+      "value_a": 64.5,
+      "value_b": 68.22,
+      "unit": "%",
+      "growth": 3.7,
+      "tgi_a": 134,
+      "tgi_b": 141
+    },
+    {
+      "分类": "人群属性",
+      "名称": "有孩家庭占比",
+      "value_a": 64.68,
+      "value_b": 67.34,
+      "unit": "%",
+      "growth": 2.7,
+      "tgi_a": 127,
+      "tgi_b": 132
+    },
+    {
+      "分类": "学历构成",
+      "名称": "本科及以上学历",
+      "value_a": 51.79,
+      "value_b": 52.9,
+      "unit": "%",
+      "growth": 1.1,
+      "tgi_a": 0,
+      "tgi_b": 0
+    },
+    {
+      "分类": "消费水平",
+      "名称": "中高消费人群",
+      "value_a": 43.85,
+      "value_b": 48.38,
+      "unit": "%",
+      "growth": 4.5,
+      "tgi_a": 0,
+      "tgi_b": 0
+    },
+    {
+      "分类": "消费水平",
+      "名称": "星级酒店偏好",
+      "value_a": 35.16,
+      "value_b": 39.66,
+      "unit": "%",
+      "growth": 4.5,
+      "tgi_a": 195,
+      "tgi_b": 220
+    },
+    {
+      "分类": "景区粘性",
+      "名称": "国家级景点偏好",
+      "value_a": 23.92,
+      "value_b": 28.18,
+      "unit": "%",
+      "growth": 4.3,
+      "tgi_a": 238,
+      "tgi_b": 280
+    }
+  ],
+  "data_a": {
+    "scenic_id": "PFTSCD01019994",
+    "scenic_name": "大连圣亚海洋世界",
+    "period_granularity": "2025H1",
+    "anchor_city": "辽宁省-大连市",
+    "core_kpi": [
+      {
+        "分类": "客源构成",
+        "名称": "本地客群占比",
+        "数值": 19.44,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "大连市常驻人口 持平大盘"
+      },
+      {
+        "分类": "客源构成",
+        "名称": "长途游客占比",
+        "数值": 29.57,
+        "单位": "%",
+        "tgi": 258,
+        "解读": "远途客群 大幅高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "上班族占比",
+        "数值": 64.5,
+        "单位": "%",
+        "tgi": 134,
+        "解读": "主力消费人群 高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "有孩家庭占比",
+        "数值": 64.68,
+        "单位": "%",
+        "tgi": 127,
+        "解读": "亲子家庭客群 高于大盘"
+      },
+      {
+        "分类": "学历构成",
+        "名称": "本科及以上学历",
+        "数值": 51.79,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高学历客群占比"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "中高消费人群",
+        "数值": 43.85,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "次高+高消费合计"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "星级酒店偏好",
+        "数值": 35.16,
+        "单位": "%",
+        "tgi": 195,
+        "解读": "高端住宿 大幅高于大盘"
+      },
+      {
+        "分类": "景区粘性",
+        "名称": "国家级景点偏好",
+        "数值": 23.92,
+        "单位": "%",
+        "tgi": 238,
+        "解读": "文化深度游 大幅高于大盘"
+      }
+    ],
+    "sub_kpi": [
+      {
+        "分类": "年龄构成",
+        "名称": "31-60岁中坚",
+        "数值": 63.21,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "家庭/休闲度假主力"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "18-30岁青年",
+        "数值": 31.77,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "年轻打卡客群"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "61岁以上银发",
+        "数值": 0.93,
+        "单位": "%",
+        "tgi": 75,
+        "解读": "银发客群 低于大盘"
+      },
+      {
+        "分类": "性别构成",
+        "名称": "女性占比",
+        "数值": 56.22,
+        "单位": "%",
+        "tgi": 128,
+        "解读": "女性客群 高于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "有车家庭占比",
+        "数值": 94.01,
+        "单位": "%",
+        "tgi": 105,
+        "解读": "出行自由度 略高于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "公交通勤",
+        "数值": 69.9,
+        "单位": "%",
+        "tgi": 97,
+        "解读": "本地公共交通 接近大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "地铁通勤",
+        "数值": 14.17,
+        "单位": "%",
+        "tgi": 121,
+        "解读": "城市化指标 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮51-100元",
+        "数值": 64.4,
+        "单位": "%",
+        "tgi": 126,
+        "解读": "主流餐饮档位 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮100+元",
+        "数值": 13.02,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高客单餐饮"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店451-1000元",
+        "数值": 33.37,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端住宿"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店1000+元",
+        "数值": 6.29,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "豪华型住宿"
+      },
+      {
+        "分类": "设备消费",
+        "名称": "手机4000+元",
+        "数值": 49.87,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端机型用户"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "4月出游峰值",
+        "数值": 32.19,
+        "单位": "%",
+        "tgi": 103,
+        "解读": "春游季 接近大盘"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "10月出游次峰",
+        "数值": 43.43,
+        "单位": "%",
+        "tgi": 125,
+        "解读": "秋游季 高于大盘"
+      },
+      {
+        "分类": "购物偏好",
+        "名称": "综合商场偏好",
+        "数值": 69.2,
+        "单位": "%",
+        "tgi": 199,
+        "解读": "购物中心型 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "风景名胜偏好",
+        "数值": 25.39,
+        "单位": "%",
+        "tgi": 196,
+        "解读": "自然风光客群 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "公园偏好",
+        "数值": 32.46,
+        "单位": "%",
+        "tgi": 192,
+        "解读": "休闲型客群 大幅高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "大学生占比",
+        "数值": 10.44,
+        "单位": "%",
+        "tgi": 149,
+        "解读": "学生群体 高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "退休游客占比",
+        "数值": 2.66,
+        "单位": "%",
+        "tgi": 83,
+        "解读": "银发市场 略低于大盘"
+      }
+    ],
+    "gender": [
+      {
+        "name": "男",
+        "value": 43.78,
+        "tgi": 77
+      },
+      {
+        "name": "女",
+        "value": 56.22,
+        "tgi": 128
+      }
+    ],
+    "age": [
+      {
+        "name": "00-17",
+        "value": 4.08,
+        "tgi": 59
+      },
+      {
+        "name": "18-30",
+        "value": 31.77,
+        "tgi": 88
+      },
+      {
+        "name": "31-45",
+        "value": 48.29,
+        "tgi": 134
+      },
+      {
+        "name": "46-60",
+        "value": 14.92,
+        "tgi": 76
+      },
+      {
+        "name": "60以上",
+        "value": 0.93,
+        "tgi": 76
+      }
+    ],
+    "education": [
+      {
+        "name": "小学",
+        "value": 11.14,
+        "tgi": 73
+      },
+      {
+        "name": "初高中",
+        "value": 29.86,
+        "tgi": 77
+      },
+      {
+        "name": "大专",
+        "value": 7.22,
+        "tgi": 84
+      },
+      {
+        "name": "本科",
+        "value": 46.58,
+        "tgi": 133
+      },
+      {
+        "name": "硕士及以上",
+        "value": 5.21,
+        "tgi": 237
+      }
+    ],
+    "lifestage": [
+      {
+        "name": "中学生",
+        "value": 5.67,
+        "tgi": 60
+      },
+      {
+        "name": "大学生",
+        "value": 10.44,
+        "tgi": 149
+      },
+      {
+        "name": "上班族",
+        "value": 64.5,
+        "tgi": 134
+      },
+      {
+        "name": "自由职业",
+        "value": 16.73,
+        "tgi": 51
+      },
+      {
+        "name": "退休",
+        "value": 2.66,
+        "tgi": 83
+      }
+    ],
+    "consume_level": [
+      {
+        "name": "低",
+        "value": 6.61,
+        "tgi": 66
+      },
+      {
+        "name": "次低",
+        "value": 13.84,
+        "tgi": 69
+      },
+      {
+        "name": "中",
+        "value": 35.7,
+        "tgi": 89
+      },
+      {
+        "name": "次高",
+        "value": 25.31,
+        "tgi": 126
+      },
+      {
+        "name": "高",
+        "value": 18.54,
+        "tgi": 185
+      }
+    ],
+    "travel_dist": [
+      {
+        "name": "无出游",
+        "value": 22.53,
+        "tgi": 36
+      },
+      {
+        "name": "近途",
+        "value": 26.41,
+        "tgi": 156
+      },
+      {
+        "name": "中途",
+        "value": 21.49,
+        "tgi": 217
+      },
+      {
+        "name": "长途",
+        "value": 29.57,
+        "tgi": 258
+      }
+    ],
+    "travel_month": [
+      {
+        "name": "01月",
+        "value": 29.32,
+        "tgi": 117
+      },
+      {
+        "name": "02月",
+        "value": 43.48,
+        "tgi": 103
+      },
+      {
+        "name": "03月",
+        "value": 29.85,
+        "tgi": 85
+      },
+      {
+        "name": "04月",
+        "value": 32.19,
+        "tgi": 103
+      },
+      {
+        "name": "05月",
+        "value": 38.3,
+        "tgi": 109
+      },
+      {
+        "name": "06月",
+        "value": 28.26,
+        "tgi": 99
+      },
+      {
+        "name": "07月",
+        "value": 34.64,
+        "tgi": 108
+      },
+      {
+        "name": "08月",
+        "value": 66.62,
+        "tgi": 224
+      },
+      {
+        "name": "09月",
+        "value": 30.88,
+        "tgi": 125
+      },
+      {
+        "name": "10月",
+        "value": 43.43,
+        "tgi": 125
+      },
+      {
+        "name": "11月",
+        "value": 23.63,
+        "tgi": 112
+      },
+      {
+        "name": "12月",
+        "value": 24.3,
+        "tgi": 108
+      }
+    ],
+    "pref_scene": [
+      {
+        "name": "公园",
+        "value": 32.46,
+        "tgi": 192
+      },
+      {
+        "name": "风景名胜",
+        "value": 25.39,
+        "tgi": 196
+      },
+      {
+        "name": "国家级景点",
+        "value": 23.92,
+        "tgi": 238
+      },
+      {
+        "name": "城市广场",
+        "value": 19.45,
+        "tgi": 241
+      },
+      {
+        "name": "动物园",
+        "value": 2.52,
+        "tgi": 695
+      },
+      {
+        "name": "寺庙道观",
+        "value": 1.97,
+        "tgi": 216
+      },
+      {
+        "name": "世界遗产",
+        "value": 1.33,
+        "tgi": 274
+      },
+      {
+        "name": "植物园",
+        "value": 1.09,
+        "tgi": 271
+      }
+    ],
+    "source_province": [
+      {
+        "rank": 1,
+        "name": "辽宁省",
+        "value": 39.25
+      },
+      {
+        "rank": 2,
+        "name": "黑龙江省",
+        "value": 8.64
+      },
+      {
+        "rank": 3,
+        "name": "吉林省",
+        "value": 8.62
+      },
+      {
+        "rank": 4,
+        "name": "内蒙古自治区",
+        "value": 6.57
+      },
+      {
+        "rank": 5,
+        "name": "北京市",
+        "value": 4.83
+      },
+      {
+        "rank": 6,
+        "name": "河北省",
+        "value": 4.5
+      },
+      {
+        "rank": 7,
+        "name": "江苏省",
+        "value": 4.02
+      },
+      {
+        "rank": 8,
+        "name": "山东省",
+        "value": 3.17
+      },
+      {
+        "rank": 9,
+        "name": "山西省",
+        "value": 2.62
+      },
+      {
+        "rank": 10,
+        "name": "浙江省",
+        "value": 2.36
+      }
+    ],
+    "source_city_ranked": [
+      {
+        "rank": 1,
+        "name": "大连市",
+        "value": 19.44
+      },
+      {
+        "rank": 2,
+        "name": "沈阳市",
+        "value": 5.75
+      },
+      {
+        "rank": 3,
+        "name": "北京市",
+        "value": 4.83
+      },
+      {
+        "rank": 4,
+        "name": "长春市",
+        "value": 3.48
+      },
+      {
+        "rank": 5,
+        "name": "哈尔滨市",
+        "value": 2.69
+      },
+      {
+        "rank": 6,
+        "name": "鞍山市",
+        "value": 2.2
+      },
+      {
+        "rank": 7,
+        "name": "丹东市",
+        "value": 2.16
+      },
+      {
+        "rank": 8,
+        "name": "锦州市",
+        "value": 1.58
+      },
+      {
+        "rank": 9,
+        "name": "营口市",
+        "value": 1.55
+      },
+      {
+        "rank": 10,
+        "name": "通辽市",
+        "value": 1.47
+      }
+    ],
+    "source_intra_province": [
+      {
+        "rank": 1,
+        "name": "大连市",
+        "value": 19.44
+      },
+      {
+        "rank": 2,
+        "name": "沈阳市",
+        "value": 5.75
+      },
+      {
+        "rank": 3,
+        "name": "鞍山市",
+        "value": 2.2
+      },
+      {
+        "rank": 4,
+        "name": "丹东市",
+        "value": 2.16
+      },
+      {
+        "rank": 5,
+        "name": "锦州市",
+        "value": 1.58
+      },
+      {
+        "rank": 6,
+        "name": "营口市",
+        "value": 1.55
+      },
+      {
+        "rank": 7,
+        "name": "盘锦市",
+        "value": 1.23
+      },
+      {
+        "rank": 8,
+        "name": "朝阳市",
+        "value": 1.09
+      },
+      {
+        "rank": 9,
+        "name": "辽阳市",
+        "value": 0.88
+      },
+      {
+        "rank": 10,
+        "name": "阜新市",
+        "value": 0.82
+      }
+    ],
+    "poi_by_category": {
+      "基础设施": [
+        {
+          "rank": 1,
+          "name": "大连周水子国际机场",
+          "city": "大连市",
+          "heat": 4805
+        },
+        {
+          "rank": 2,
+          "name": "大连北站",
+          "city": "大连市",
+          "heat": 4694
+        },
+        {
+          "rank": 3,
+          "name": "沈阳北站",
+          "city": "沈阳市",
+          "heat": 4459
+        },
+        {
+          "rank": 4,
+          "name": "沈阳站",
+          "city": "沈阳市",
+          "heat": 4387
+        },
+        {
+          "rank": 5,
+          "name": "大连周水子国际机场航站楼",
+          "city": "大连市",
+          "heat": 4292
+        },
+        {
+          "rank": 6,
+          "name": "沈阳桃仙国际机场",
+          "city": "沈阳市",
+          "heat": 4284
+        }
+      ],
+      "娱乐休闲": [
+        {
+          "rank": 1,
+          "name": "大连百溪泉温泉生活馆",
+          "city": "大连市",
+          "heat": 4179
+        },
+        {
+          "rank": 2,
+          "name": "金百合休闲洗浴(大连站东关街店)",
+          "city": "大连市",
+          "heat": 4108
+        },
+        {
+          "rank": 3,
+          "name": "星海之恋游乐园",
+          "city": "大连市",
+          "heat": 4063
+        },
+        {
+          "rank": 4,
+          "name": "泉溪温泉生活馆",
+          "city": "大连市",
+          "heat": 4030
+        },
+        {
+          "rank": 5,
+          "name": "网鱼网咖(沙河口西安路店)",
+          "city": "大连市",
+          "heat": 3908
+        },
+        {
+          "rank": 6,
+          "name": "树夏咖啡(汇景天地店)",
+          "city": "大连市",
+          "heat": 3890
+        }
+      ],
+      "教育学校": [
+        {
+          "rank": 1,
+          "name": "大连理工大学(凌水校区)",
+          "city": "大连市",
+          "heat": 5244
+        },
+        {
+          "rank": 2,
+          "name": "大连海事大学",
+          "city": "大连市",
+          "heat": 5061
+        },
+        {
+          "rank": 3,
+          "name": "大连海事大学(西山校区)",
+          "city": "大连市",
+          "heat": 4695
+        },
+        {
+          "rank": 4,
+          "name": "东北财经大学杨树街校区",
+          "city": "大连市",
+          "heat": 4489
+        },
+        {
+          "rank": 5,
+          "name": "大连东软信息学院(软件园校区)",
+          "city": "大连市",
+          "heat": 4414
+        },
+        {
+          "rank": 6,
+          "name": "东北财经大学",
+          "city": "大连市",
+          "heat": 4392
+        }
+      ],
+      "文化场馆": [
+        {
+          "rank": 1,
+          "name": "辽宁工业展览馆",
+          "city": "沈阳市",
+          "heat": 3756
+        },
+        {
+          "rank": 2,
+          "name": "大连博物馆",
+          "city": "大连市",
+          "heat": 3687
+        },
+        {
+          "rank": 3,
+          "name": "大连菜博物馆",
+          "city": "大连市",
+          "heat": 3613
+        },
+        {
+          "rank": 4,
+          "name": "沈阳故宫博物院",
+          "city": "沈阳市",
+          "heat": 3593
+        },
+        {
+          "rank": 5,
+          "name": "辽宁省博物馆",
+          "city": "沈阳市",
+          "heat": 3488
+        },
+        {
+          "rank": 6,
+          "name": "辽宁省科学技术馆",
+          "city": "沈阳市",
+          "heat": 3478
+        }
+      ],
+      "旅游景点": [
+        {
+          "rank": 1,
+          "name": "长兴岛",
+          "city": "大连市",
+          "heat": 5033
+        },
+        {
+          "rank": 2,
+          "name": "金石滩国家旅游度假区",
+          "city": "大连市",
+          "heat": 4887
+        },
+        {
+          "rank": 3,
+          "name": "星海广场",
+          "city": "大连市",
+          "heat": 4721
+        },
+        {
+          "rank": 4,
+          "name": "沈阳方城文化旅游区",
+          "city": "沈阳市",
+          "heat": 4635
+        },
+        {
+          "rank": 5,
+          "name": "星海公园",
+          "city": "大连市",
+          "heat": 4581
+        },
+        {
+          "rank": 6,
+          "name": "大连西郊国家森林公园",
+          "city": "大连市",
+          "heat": 4525
+        }
+      ],
+      "生活服务": [
+        {
+          "rank": 1,
+          "name": "金施美美容美体(温馨花园b区店)",
+          "city": "长春市",
+          "heat": 4529
+        },
+        {
+          "rank": 2,
+          "name": "乐尚造型",
+          "city": "大连市",
+          "heat": 4325
+        },
+        {
+          "rank": 3,
+          "name": "姜氏美发",
+          "city": "辽源市",
+          "heat": 4105
+        },
+        {
+          "rank": 4,
+          "name": "周水子动物医院·异宠专科·动态影像骨外专科",
+          "city": "大连市",
+          "heat": 4004
+        },
+        {
+          "rank": 5,
+          "name": "华信计算机技术服务",
+          "city": "大连市",
+          "heat": 3838
+        },
+        {
+          "rank": 6,
+          "name": "伊美娜科技美肤中心(太原街店)",
+          "city": "大连市",
+          "heat": 3828
+        }
+      ],
+      "生活服务:旅行社": [
+        {
+          "rank": 1,
+          "name": "大连铁道国际旅行社(建设街)",
+          "city": "大连市",
+          "heat": 3134
+        },
+        {
+          "rank": 2,
+          "name": "沈阳国旅(南顺城路门市部)",
+          "city": "沈阳市",
+          "heat": 2703
+        },
+        {
+          "rank": 3,
+          "name": "南湖国际",
+          "city": "嘉峪关市",
+          "heat": 2589
+        },
+        {
+          "rank": 4,
+          "name": "旅游咨询中心",
+          "city": "鸡西市",
+          "heat": 2564
+        },
+        {
+          "rank": 5,
+          "name": "兴华旅游",
+          "city": "长春市",
+          "heat": 2531
+        },
+        {
+          "rank": 6,
+          "name": "安华旅行社(大连)有限公司",
+          "city": "大连市",
+          "heat": 2502
+        }
+      ],
+      "美食": [
+        {
+          "rank": 1,
+          "name": "中央大道美食街(大连中央大道吾悦广场店)",
+          "city": "大连市",
+          "heat": 4573
+        },
+        {
+          "rank": 2,
+          "name": "光彩酒家(星海广场店)",
+          "city": "大连市",
+          "heat": 4219
+        },
+        {
+          "rank": 3,
+          "name": "麦当劳(动漫游产业大厦店)",
+          "city": "大连市",
+          "heat": 4180
+        },
+        {
+          "rank": 4,
+          "name": "香家德熏肉大饼(印象城店)",
+          "city": "大连市",
+          "heat": 4098
+        },
+        {
+          "rank": 5,
+          "name": "麦当劳(人民路店)",
+          "city": "大连市",
+          "heat": 4089
+        },
+        {
+          "rank": 6,
+          "name": "火日子鱼虾小馆星海店",
+          "city": "大连市",
+          "heat": 4084
+        }
+      ],
+      "购物": [
+        {
+          "rank": 1,
+          "name": "大连高新万达广场",
+          "city": "大连市",
+          "heat": 5056
+        },
+        {
+          "rank": 2,
+          "name": "大连罗斯福广场",
+          "city": "大连市",
+          "heat": 4746
+        },
+        {
+          "rank": 3,
+          "name": "大连甘井子万达广场",
+          "city": "大连市",
+          "heat": 4685
+        },
+        {
+          "rank": 4,
+          "name": "太原街",
+          "city": "大连市",
+          "heat": 4612
+        },
+        {
+          "rank": 5,
+          "name": "中央大道旅游文化购物中心",
+          "city": "大连市",
+          "heat": 4612
+        },
+        {
+          "rank": 6,
+          "name": "凯德和平广场",
+          "city": "大连市",
+          "heat": 4603
+        }
+      ],
+      "酒店宾馆": [
+        {
+          "rank": 1,
+          "name": "大连香格里拉",
+          "city": "大连市",
+          "heat": 4319
+        },
+        {
+          "rank": 2,
+          "name": "大连香洲大饭店",
+          "city": "大连市",
+          "heat": 4153
+        },
+        {
+          "rank": 3,
+          "name": "大连新世界酒店",
+          "city": "大连市",
+          "heat": 4135
+        },
+        {
+          "rank": 4,
+          "name": "芙蓉国际酒店(大连·俄罗斯风情街)",
+          "city": "大连市",
+          "heat": 4110
+        },
+        {
+          "rank": 5,
+          "name": "桔子酒店(大连星海广场店)",
+          "city": "大连市",
+          "heat": 4079
+        },
+        {
+          "rank": 6,
+          "name": "大连虹港大酒店(周水子机场店)",
+          "city": "大连市",
+          "heat": 4058
+        }
+      ]
+    }
+  },
+  "data_b": {
+    "scenic_id": "PFTSCD01019994",
+    "scenic_name": "大连圣亚海洋世界",
+    "period_granularity": "2026H1",
+    "anchor_city": "辽宁省-大连市",
+    "core_kpi": [
+      {
+        "分类": "客源构成",
+        "名称": "本地客群占比",
+        "数值": 23.61,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "大连市常驻人口 持平大盘"
+      },
+      {
+        "分类": "客源构成",
+        "名称": "长途游客占比",
+        "数值": 28.63,
+        "单位": "%",
+        "tgi": 250,
+        "解读": "远途客群 大幅高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "上班族占比",
+        "数值": 68.22,
+        "单位": "%",
+        "tgi": 141,
+        "解读": "主力消费人群 高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "有孩家庭占比",
+        "数值": 67.34,
+        "单位": "%",
+        "tgi": 132,
+        "解读": "亲子家庭客群 高于大盘"
+      },
+      {
+        "分类": "学历构成",
+        "名称": "本科及以上学历",
+        "数值": 52.9,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高学历客群占比"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "中高消费人群",
+        "数值": 48.38,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "次高+高消费合计"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "星级酒店偏好",
+        "数值": 39.66,
+        "单位": "%",
+        "tgi": 220,
+        "解读": "高端住宿 大幅高于大盘"
+      },
+      {
+        "分类": "景区粘性",
+        "名称": "国家级景点偏好",
+        "数值": 28.18,
+        "单位": "%",
+        "tgi": 280,
+        "解读": "文化深度游 大幅高于大盘"
+      }
+    ],
+    "sub_kpi": [
+      {
+        "分类": "年龄构成",
+        "名称": "31-60岁中坚",
+        "数值": 64.21,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "家庭/休闲度假主力"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "18-30岁青年",
+        "数值": 30.68,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "年轻打卡客群"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "61岁以上银发",
+        "数值": 1.04,
+        "单位": "%",
+        "tgi": 84,
+        "解读": "银发客群 略低于大盘"
+      },
+      {
+        "分类": "性别构成",
+        "名称": "女性占比",
+        "数值": 53.58,
+        "单位": "%",
+        "tgi": 122,
+        "解读": "女性客群 高于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "有车家庭占比",
+        "数值": 93.95,
+        "单位": "%",
+        "tgi": 105,
+        "解读": "出行自由度 略高于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "公交通勤",
+        "数值": 67.68,
+        "单位": "%",
+        "tgi": 94,
+        "解读": "本地公共交通 略低于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "地铁通勤",
+        "数值": 16.07,
+        "单位": "%",
+        "tgi": 137,
+        "解读": "城市化指标 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮51-100元",
+        "数值": 64.7,
+        "单位": "%",
+        "tgi": 127,
+        "解读": "主流餐饮档位 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮100+元",
+        "数值": 17.53,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高客单餐饮"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店451-1000元",
+        "数值": 44.41,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端住宿"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店1000+元",
+        "数值": 10.74,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "豪华型住宿"
+      },
+      {
+        "分类": "设备消费",
+        "名称": "手机4000+元",
+        "数值": 47.89,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端机型用户"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "4月出游峰值",
+        "数值": 33.27,
+        "单位": "%",
+        "tgi": 106,
+        "解读": "春游季 略高于大盘"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "10月出游次峰",
+        "数值": 35.18,
+        "单位": "%",
+        "tgi": 101,
+        "解读": "秋游季 接近大盘"
+      },
+      {
+        "分类": "购物偏好",
+        "名称": "综合商场偏好",
+        "数值": 73.7,
+        "单位": "%",
+        "tgi": 212,
+        "解读": "购物中心型 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "风景名胜偏好",
+        "数值": 28.18,
+        "单位": "%",
+        "tgi": 218,
+        "解读": "自然风光客群 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "公园偏好",
+        "数值": 50.17,
+        "单位": "%",
+        "tgi": 297,
+        "解读": "休闲型客群 大幅高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "大学生占比",
+        "数值": 10.48,
+        "单位": "%",
+        "tgi": 150,
+        "解读": "学生群体 大幅高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "退休游客占比",
+        "数值": 2.8,
+        "单位": "%",
+        "tgi": 88,
+        "解读": "银发市场 略低于大盘"
+      }
+    ],
+    "gender": [
+      {
+        "name": "男",
+        "value": 46.42,
+        "tgi": 82
+      },
+      {
+        "name": "女",
+        "value": 53.58,
+        "tgi": 122
+      }
+    ],
+    "age": [
+      {
+        "name": "00-17",
+        "value": 4.07,
+        "tgi": 59
+      },
+      {
+        "name": "18-30",
+        "value": 30.68,
+        "tgi": 85
+      },
+      {
+        "name": "31-45",
+        "value": 47.9,
+        "tgi": 133
+      },
+      {
+        "name": "46-60",
+        "value": 16.31,
+        "tgi": 83
+      },
+      {
+        "name": "60以上",
+        "value": 1.04,
+        "tgi": 85
+      }
+    ],
+    "education": [
+      {
+        "name": "小学",
+        "value": 10.41,
+        "tgi": 68
+      },
+      {
+        "name": "初高中",
+        "value": 29.11,
+        "tgi": 75
+      },
+      {
+        "name": "大专",
+        "value": 7.57,
+        "tgi": 88
+      },
+      {
+        "name": "本科",
+        "value": 47.11,
+        "tgi": 135
+      },
+      {
+        "name": "硕士及以上",
+        "value": 5.79,
+        "tgi": 263
+      }
+    ],
+    "lifestage": [
+      {
+        "name": "中学生",
+        "value": 5.94,
+        "tgi": 63
+      },
+      {
+        "name": "大学生",
+        "value": 10.48,
+        "tgi": 150
+      },
+      {
+        "name": "上班族",
+        "value": 68.22,
+        "tgi": 141
+      },
+      {
+        "name": "自由职业",
+        "value": 12.55,
+        "tgi": 38
+      },
+      {
+        "name": "退休",
+        "value": 2.8,
+        "tgi": 88
+      }
+    ],
+    "consume_level": [
+      {
+        "name": "低",
+        "value": 5.5,
+        "tgi": 55
+      },
+      {
+        "name": "次低",
+        "value": 11.14,
+        "tgi": 55
+      },
+      {
+        "name": "中",
+        "value": 34.98,
+        "tgi": 87
+      },
+      {
+        "name": "次高",
+        "value": 27.35,
+        "tgi": 136
+      },
+      {
+        "name": "高",
+        "value": 21.03,
+        "tgi": 210
+      }
+    ],
+    "travel_dist": [
+      {
+        "name": "无出游",
+        "value": 26.26,
+        "tgi": 42
+      },
+      {
+        "name": "近途",
+        "value": 24.57,
+        "tgi": 145
+      },
+      {
+        "name": "中途",
+        "value": 20.54,
+        "tgi": 207
+      },
+      {
+        "name": "长途",
+        "value": 28.63,
+        "tgi": 250
+      }
+    ],
+    "travel_month": [
+      {
+        "name": "01月",
+        "value": 26.75,
+        "tgi": 106
+      },
+      {
+        "name": "02月",
+        "value": 42.3,
+        "tgi": 100
+      },
+      {
+        "name": "03月",
+        "value": 29.24,
+        "tgi": 84
+      },
+      {
+        "name": "04月",
+        "value": 33.27,
+        "tgi": 106
+      },
+      {
+        "name": "05月",
+        "value": 39.75,
+        "tgi": 113
+      },
+      {
+        "name": "06月",
+        "value": 41.6,
+        "tgi": 146
+      },
+      {
+        "name": "07月",
+        "value": 54.05,
+        "tgi": 169
+      },
+      {
+        "name": "08月",
+        "value": 36.49,
+        "tgi": 123
+      },
+      {
+        "name": "09月",
+        "value": 23.21,
+        "tgi": 94
+      },
+      {
+        "name": "10月",
+        "value": 35.18,
+        "tgi": 101
+      },
+      {
+        "name": "11月",
+        "value": 20.75,
+        "tgi": 98
+      },
+      {
+        "name": "12月",
+        "value": 22.03,
+        "tgi": 98
+      }
+    ],
+    "pref_scene": [
+      {
+        "name": "公园",
+        "value": 50.17,
+        "tgi": 297
+      },
+      {
+        "name": "城市广场",
+        "value": 28.82,
+        "tgi": 358
+      },
+      {
+        "name": "国家级景点",
+        "value": 28.18,
+        "tgi": 280
+      },
+      {
+        "name": "风景名胜",
+        "value": 28.18,
+        "tgi": 218
+      },
+      {
+        "name": "动物园",
+        "value": 4.59,
+        "tgi": 1265
+      },
+      {
+        "name": "水族馆",
+        "value": 2.62,
+        "tgi": 2475
+      },
+      {
+        "name": "寺庙道观",
+        "value": 1.93,
+        "tgi": 211
+      },
+      {
+        "name": "植物园",
+        "value": 1.38,
+        "tgi": 342
+      }
+    ],
+    "source_province": [
+      {
+        "rank": 1,
+        "name": "辽宁省",
+        "value": 39.7
+      },
+      {
+        "rank": 2,
+        "name": "吉林省",
+        "value": 7.57
+      },
+      {
+        "rank": 3,
+        "name": "黑龙江省",
+        "value": 7.27
+      },
+      {
+        "rank": 4,
+        "name": "内蒙古自治区",
+        "value": 6.26
+      },
+      {
+        "rank": 5,
+        "name": "北京市",
+        "value": 5.12
+      },
+      {
+        "rank": 6,
+        "name": "河北省",
+        "value": 4.44
+      },
+      {
+        "rank": 7,
+        "name": "江苏省",
+        "value": 4.39
+      },
+      {
+        "rank": 8,
+        "name": "山东省",
+        "value": 2.95
+      },
+      {
+        "rank": 9,
+        "name": "山西省",
+        "value": 2.92
+      },
+      {
+        "rank": 10,
+        "name": "浙江省",
+        "value": 2.62
+      }
+    ],
+    "source_city_ranked": [
+      {
+        "rank": 1,
+        "name": "大连市",
+        "value": 23.61
+      },
+      {
+        "rank": 2,
+        "name": "北京市",
+        "value": 5.12
+      },
+      {
+        "rank": 3,
+        "name": "沈阳市",
+        "value": 5.07
+      },
+      {
+        "rank": 4,
+        "name": "长春市",
+        "value": 3.08
+      },
+      {
+        "rank": 5,
+        "name": "哈尔滨市",
+        "value": 2.33
+      },
+      {
+        "rank": 6,
+        "name": "鞍山市",
+        "value": 1.79
+      },
+      {
+        "rank": 7,
+        "name": "上海市",
+        "value": 1.78
+      },
+      {
+        "rank": 8,
+        "name": "天津市",
+        "value": 1.53
+      },
+      {
+        "rank": 9,
+        "name": "丹东市",
+        "value": 1.39
+      },
+      {
+        "rank": 10,
+        "name": "通辽市",
+        "value": 1.38
+      }
+    ],
+    "source_intra_province": [
+      {
+        "rank": 1,
+        "name": "大连市",
+        "value": 23.61
+      },
+      {
+        "rank": 2,
+        "name": "沈阳市",
+        "value": 5.07
+      },
+      {
+        "rank": 3,
+        "name": "鞍山市",
+        "value": 1.79
+      },
+      {
+        "rank": 4,
+        "name": "丹东市",
+        "value": 1.39
+      },
+      {
+        "rank": 5,
+        "name": "营口市",
+        "value": 1.28
+      },
+      {
+        "rank": 6,
+        "name": "锦州市",
+        "value": 1.18
+      },
+      {
+        "rank": 7,
+        "name": "盘锦市",
+        "value": 1.0
+      },
+      {
+        "rank": 8,
+        "name": "朝阳市",
+        "value": 0.88
+      },
+      {
+        "rank": 9,
+        "name": "辽阳市",
+        "value": 0.74
+      },
+      {
+        "rank": 10,
+        "name": "阜新市",
+        "value": 0.64
+      }
+    ],
+    "poi_by_category": {
+      "基础设施": [
+        {
+          "rank": 1,
+          "name": "大连周水子国际机场",
+          "city": "大连市",
+          "heat": 5359
+        },
+        {
+          "rank": 2,
+          "name": "大连北站",
+          "city": "大连市",
+          "heat": 5222
+        },
+        {
+          "rank": 3,
+          "name": "大连周水子国际机场航站楼",
+          "city": "大连市",
+          "heat": 4947
+        },
+        {
+          "rank": 4,
+          "name": "大连站",
+          "city": "大连市",
+          "heat": 4879
+        },
+        {
+          "rank": 5,
+          "name": "沈阳站",
+          "city": "沈阳市",
+          "heat": 4678
+        },
+        {
+          "rank": 6,
+          "name": "沈阳北站",
+          "city": "沈阳市",
+          "heat": 4654
+        }
+      ],
+      "娱乐休闲": [
+        {
+          "rank": 1,
+          "name": "星海之恋游乐园",
+          "city": "大连市",
+          "heat": 4899
+        },
+        {
+          "rank": 2,
+          "name": "星海公园游乐园",
+          "city": "大连市",
+          "heat": 4631
+        },
+        {
+          "rank": 3,
+          "name": "大连百溪泉温泉生活馆",
+          "city": "大连市",
+          "heat": 4593
+        },
+        {
+          "rank": 4,
+          "name": "金百合休闲洗浴(大连站东关街店)",
+          "city": "大连市",
+          "heat": 4541
+        },
+        {
+          "rank": 5,
+          "name": "大连海昌发现王国主题公园",
+          "city": "大连市",
+          "heat": 4481
+        },
+        {
+          "rank": 6,
+          "name": "泉溪温泉生活馆",
+          "city": "大连市",
+          "heat": 4405
+        }
+      ],
+      "教育学校": [
+        {
+          "rank": 1,
+          "name": "大连理工大学(凌水校区)",
+          "city": "大连市",
+          "heat": 5518
+        },
+        {
+          "rank": 2,
+          "name": "大连海事大学",
+          "city": "大连市",
+          "heat": 5328
+        },
+        {
+          "rank": 3,
+          "name": "大连海事大学(西山校区)",
+          "city": "大连市",
+          "heat": 4937
+        },
+        {
+          "rank": 4,
+          "name": "东北财经大学杨树街校区",
+          "city": "大连市",
+          "heat": 4855
+        },
+        {
+          "rank": 5,
+          "name": "东北财经大学",
+          "city": "大连市",
+          "heat": 4786
+        },
+        {
+          "rank": 6,
+          "name": "大连交通大学",
+          "city": "大连市",
+          "heat": 4761
+        }
+      ],
+      "文化场馆": [
+        {
+          "rank": 1,
+          "name": "大连自然博物馆",
+          "city": "大连市",
+          "heat": 4468
+        },
+        {
+          "rank": 2,
+          "name": "大连博物馆",
+          "city": "大连市",
+          "heat": 4395
+        },
+        {
+          "rank": 3,
+          "name": "旅顺博物馆",
+          "city": "大连市",
+          "heat": 4291
+        },
+        {
+          "rank": 4,
+          "name": "沈阳故宫博物院",
+          "city": "沈阳市",
+          "heat": 4194
+        },
+        {
+          "rank": 5,
+          "name": "旅顺黄金山潜艇博物馆",
+          "city": "大连市",
+          "heat": 4074
+        },
+        {
+          "rank": 6,
+          "name": "大连菜博物馆",
+          "city": "大连市",
+          "heat": 3972
+        }
+      ],
+      "旅游景点": [
+        {
+          "rank": 1,
+          "name": "星海公园",
+          "city": "大连市",
+          "heat": 5688
+        },
+        {
+          "rank": 2,
+          "name": "圣亚海洋世界",
+          "city": "大连市",
+          "heat": 5631
+        },
+        {
+          "rank": 3,
+          "name": "星海广场",
+          "city": "大连市",
+          "heat": 5475
+        },
+        {
+          "rank": 4,
+          "name": "金石滩国家旅游度假区",
+          "city": "大连市",
+          "heat": 5379
+        },
+        {
+          "rank": 5,
+          "name": "长兴岛",
+          "city": "大连市",
+          "heat": 5253
+        },
+        {
+          "rank": 6,
+          "name": "大连森林动物园",
+          "city": "大连市",
+          "heat": 5197
+        }
+      ],
+      "生活服务": [
+        {
+          "rank": 1,
+          "name": "乐尚造型",
+          "city": "大连市",
+          "heat": 4751
+        },
+        {
+          "rank": 2,
+          "name": "金施美美容美体(温馨花园b区店)",
+          "city": "长春市",
+          "heat": 4576
+        },
+        {
+          "rank": 3,
+          "name": "周水子动物医院·异宠专科·动态影像骨外专科",
+          "city": "大连市",
+          "heat": 4433
+        },
+        {
+          "rank": 4,
+          "name": "伊美娜科技美肤中心(太原街店)",
+          "city": "大连市",
+          "heat": 4256
+        },
+        {
+          "rank": 5,
+          "name": "华信计算机技术服务",
+          "city": "大连市",
+          "heat": 4164
+        },
+        {
+          "rank": 6,
+          "name": "米朵造型",
+          "city": "大连市",
+          "heat": 4147
+        }
+      ],
+      "生活服务:旅行社": [
+        {
+          "rank": 1,
+          "name": "大连铁道国际旅行社(建设街)",
+          "city": "大连市",
+          "heat": 3598
+        },
+        {
+          "rank": 2,
+          "name": "海洋国旅(黄河路店)",
+          "city": "大连市",
+          "heat": 2993
+        },
+        {
+          "rank": 3,
+          "name": "安华旅行社(大连)有限公司",
+          "city": "大连市",
+          "heat": 2938
+        },
+        {
+          "rank": 4,
+          "name": "沈阳国旅(南顺城路门市部)",
+          "city": "沈阳市",
+          "heat": 2889
+        },
+        {
+          "rank": 5,
+          "name": "大连嘉泰国际旅行社",
+          "city": "大连市",
+          "heat": 2645
+        },
+        {
+          "rank": 6,
+          "name": "青山旅游公司",
+          "city": "双鸭山市",
+          "heat": 2621
+        }
+      ],
+      "美食": [
+        {
+          "rank": 1,
+          "name": "中央大道美食街(大连中央大道吾悦广场店)",
+          "city": "大连市",
+          "heat": 4971
+        },
+        {
+          "rank": 2,
+          "name": "光彩酒家(星海广场店)",
+          "city": "大连市",
+          "heat": 4732
+        },
+        {
+          "rank": 3,
+          "name": "火日子鱼虾小馆星海店",
+          "city": "大连市",
+          "heat": 4730
+        },
+        {
+          "rank": 4,
+          "name": "肯德基(星海百年汇店)",
+          "city": "大连市",
+          "heat": 4647
+        },
+        {
+          "rank": 5,
+          "name": "南山鲜虾面(海昌·东方水城店)",
+          "city": "大连市",
+          "heat": 4644
+        },
+        {
+          "rank": 6,
+          "name": "麦当劳(人民路店)",
+          "city": "大连市",
+          "heat": 4557
+        }
+      ],
+      "购物": [
+        {
+          "rank": 1,
+          "name": "大连高新万达广场",
+          "city": "大连市",
+          "heat": 5391
+        },
+        {
+          "rank": 2,
+          "name": "大连罗斯福广场",
+          "city": "大连市",
+          "heat": 5136
+        },
+        {
+          "rank": 3,
+          "name": "太原街",
+          "city": "大连市",
+          "heat": 5111
+        },
+        {
+          "rank": 4,
+          "name": "中央大道旅游文化购物中心",
+          "city": "大连市",
+          "heat": 5019
+        },
+        {
+          "rank": 5,
+          "name": "凯德和平广场",
+          "city": "大连市",
+          "heat": 5018
+        },
+        {
+          "rank": 6,
+          "name": "鲸mall",
+          "city": "大连市",
+          "heat": 4997
+        }
+      ],
+      "酒店宾馆": [
+        {
+          "rank": 1,
+          "name": "大连香格里拉",
+          "city": "大连市",
+          "heat": 4791
+        },
+        {
+          "rank": 2,
+          "name": "大连华能宾馆",
+          "city": "大连市",
+          "heat": 4705
+        },
+        {
+          "rank": 3,
+          "name": "芙蓉国际酒店(大连·俄罗斯风情街)",
+          "city": "大连市",
+          "heat": 4660
+        },
+        {
+          "rank": 4,
+          "name": "大连香洲大饭店",
+          "city": "大连市",
+          "heat": 4615
+        },
+        {
+          "rank": 5,
+          "name": "大连新世界酒店",
+          "city": "大连市",
+          "heat": 4596
+        },
+        {
+          "rank": 6,
+          "name": "大连渤海明珠酒店(大连火车站店)",
+          "city": "大连市",
+          "heat": 4558
+        }
+      ]
+    }
+  }
+};
+const A = DATA.data_a, B = DATA.data_b;
+
+document.getElementById('scenicTitle').textContent = `${DATA.scenic_base_name} · 客群同比对比驾驶舱`;
+document.getElementById('periodSub').textContent = `${DATA.period_a.label}  VS  ${DATA.period_b.label}`;
+document.getElementById('scenicIdLabel').textContent = `${A.scenic_id}  ↔  ${B.scenic_id}`;
+document.getElementById('legendA').textContent = DATA.period_a.label;
+document.getElementById('legendB').textContent = DATA.period_b.label;
+
+function fit(){
+    const s = Math.min(window.innerWidth/1920, window.innerHeight/1080);
+    document.getElementById('canvas').style.setProperty('--scale', s);
+}
+window.addEventListener('resize', () => { fit(); resizeAll(); });
+fit();
+
+function pad(n){ return n<10?'0'+n:n; }
+function tick(){
+    const d = new Date();
+    document.getElementById('clock').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+tick(); setInterval(tick, 1000);
+
+/* ===== KPI 对比卡 ===== */
+function renderKPI(){
+    document.getElementById('kpiRow').innerHTML = DATA.kpi_compare.map(k => {
+        const g = k.growth;
+        let growthClass = 'flat', growthText = '持平';
+        if (g !== null) {
+            growthClass = g > 0.5 ? 'up' : g < -0.5 ? 'down' : 'flat';
+            growthText = (g > 0 ? '+' : '') + g + 'pp';
+        }
+        return `<div class="kpi">
+            <div><div class="cat">${k['分类']}</div><div class="lbl">${k['名称']}</div></div>
+            <div class="dual-value">
+                <div class="v-block a"><span class="pd-label">${DATA.period_a.label.slice(-4)}</span><span class="pd-value">${k.value_a}${k.unit}</span></div>
+                <span class="arrow">→</span>
+                <div class="v-block b"><span class="pd-label">${DATA.period_b.label.slice(-4)}</span><span class="pd-value">${k.value_b}${k.unit}</span></div>
+            </div>
+            <div class="growth-row">
+                <span class="growth ${growthClass}">${growthText}</span>
+                <span class="insight">TGI ${k.tgi_a}→${k.tgi_b}</span>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+/* ===== 客源省份列表 (双期) ===== */
+function renderSourceList(){
+    const listA = A.source_province, listB = B.source_province;
+    // 以 B (新期) 排序为准, 查找 A 中对应省份的值
+    const top = listB.slice(0, 8);
+    document.getElementById('srcList').innerHTML = top.map((p, i) => {
+        const inA = listA.find(x => x.name === p.name);
+        const va = inA ? inA.value.toFixed(1) : '-';
+        return `<div class="rank-row">
+            <span class="rk">${i+1}</span>
+            <span class="nm">${p.name}</span>
+            <span class="va">${va}%</span>
+            <span class="vb">${p.value.toFixed(1)}%</span>
+        </div>`;
+    }).join('');
+}
+
+const charts = {};
+function mk(id, opt){ const c = echarts.init(document.getElementById(id)); c.setOption(opt); charts[id] = c; }
+function resizeAll(){ Object.values(charts).forEach(c => c.resize()); }
+
+const axisStyle = {
+    axisLine:{lineStyle:{color:'rgba(159,179,217,.35)'}},
+    axisTick:{show:false},
+    axisLabel:{color:'#9fb3d9', fontSize:10},
+    splitLine:{lineStyle:{color:'rgba(82,142,255,.08)', type:'dashed'}}
+};
+const tipBase = {backgroundColor:'rgba(10,21,53,.95)', borderColor:'#3ecbff', textStyle:{color:'#fff', fontSize:11}};
+const legendStyle = {top:0, right:6, textStyle:{color:'#9fb3d9', fontSize:10}, itemWidth:10, itemHeight:6};
+const COLOR_A = '#6c8cff', COLOR_B = '#3ecbff';
+
+function seriesFor(list, key='name'){ return list.map(x => x[key]); }
+function valueByName(list, name){ const r = list.find(x => x.name === name); return r ? r.value : 0; }
+
+/* 1. 性别: 双柱对比 */
+mk('chartGender', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:['男','女'], ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:['男','女'].map(n=>valueByName(A.gender,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:['男','女'].map(n=>valueByName(B.gender,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 2. 年龄: 双柱对比 (5档) */
+const ageNames = A.age.map(a=>a.name);
+mk('chartAge', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:ageNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:ageNames.map(n=>valueByName(A.age,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:ageNames.map(n=>valueByName(B.age,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 3. 学历: 双柱对比 */
+const eduNames = A.education.map(e=>e.name);
+mk('chartEdu', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:24, left:32, containLabel:true},
+    xAxis:{type:'category', data:eduNames, ...axisStyle, axisLabel:{...axisStyle.axisLabel, interval:0, rotate:0}},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:eduNames.map(n=>valueByName(A.education,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:eduNames.map(n=>valueByName(B.education,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 4. 人生阶段: 双柱横向对比 */
+const stageNames = A.lifestage.map(s=>s.name);
+mk('chartStage', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:14, bottom:8, left:6, containLabel:true},
+    xAxis:{type:'value', show:false},
+    yAxis:{type:'category', data:stageNames, ...axisStyle, axisLine:{show:false}, axisLabel:{color:'#9fb3d9', fontSize:10}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:stageNames.map(n=>valueByName(A.lifestage,n)), barWidth:'26%', itemStyle:{color:COLOR_A, borderRadius:[0,3,3,0]}},
+        {name:DATA.period_b.label, type:'bar', data:stageNames.map(n=>valueByName(B.lifestage,n)), barWidth:'26%', itemStyle:{color:COLOR_B, borderRadius:[0,3,3,0]}},
+    ]
+});
+
+/* 5. 消费水平: 双柱对比 */
+const consumeNames = ['低','次低','中','次高','高'];
+mk('chartConsume', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:10, bottom:20, left:28, containLabel:true},
+    xAxis:{type:'category', data:consumeNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:consumeNames.map(n=>valueByName(A.consume_level,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:consumeNames.map(n=>valueByName(B.consume_level,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 6. 月度趋势: 双折线对比 */
+const monthNames = A.travel_month.map(m=>m.name);
+mk('chartMonth', {
+    tooltip:{trigger:'axis', ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:16, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:monthNames, ...axisStyle, boundaryGap:false},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'line', smooth:true, symbol:'circle', symbolSize:5,
+         data:monthNames.map(n=>valueByName(A.travel_month,n)),
+         lineStyle:{color:COLOR_A, width:2}, itemStyle:{color:COLOR_A}},
+        {name:DATA.period_b.label, type:'line', smooth:true, symbol:'circle', symbolSize:6,
+         data:monthNames.map(n=>valueByName(B.travel_month,n)),
+         lineStyle:{color:COLOR_B, width:2.5}, itemStyle:{color:COLOR_B},
+         areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(62,203,255,.35)'},{offset:1,color:'rgba(62,203,255,0)'}])}},
+    ]
+});
+
+/* 7. 旅游距离: 双柱对比 */
+const distNames = A.travel_dist.map(d=>d.name);
+mk('chartDist', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:10, bottom:20, left:28, containLabel:true},
+    xAxis:{type:'category', data:distNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:distNames.map(n=>valueByName(A.travel_dist,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:distNames.map(n=>valueByName(B.travel_dist,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 8. 景点偏好 TGI: 双柱横向对比 */
+const sceneNames = [...new Set([...A.pref_scene.map(s=>s.name), ...B.pref_scene.map(s=>s.name)])].slice(0, 6);
+mk('chartScene', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:36, bottom:6, left:6, containLabel:true},
+    xAxis:{type:'value', show:false},
+    yAxis:{type:'category', data:sceneNames.slice().reverse(), ...axisStyle, axisLine:{show:false}, axisLabel:{color:'#9fb3d9', fontSize:10}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:sceneNames.slice().reverse().map(n=>{const r=A.pref_scene.find(x=>x.name===n);return r?r.tgi:0;}), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[0,3,3,0]}},
+        {name:DATA.period_b.label, type:'bar', data:sceneNames.slice().reverse().map(n=>{const r=B.pref_scene.find(x=>x.name===n);return r?r.tgi:0;}), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[0,3,3,0]}},
+    ]
+});
+
+renderKPI();
+renderSourceList();
+</script>
+</body>
+</html>
