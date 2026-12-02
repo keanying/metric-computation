@@ -5,6 +5,12 @@
 ==================================================
 输入: src_data/PFTSCE01019153/  (2025-1-1至6-30, 2026-1-1至6-30 两份 Excel)
 输出: sink_data/PFTSCE01019153/ (10 张 ADS 表 CSV + dashboard_compare.json + dashboard.html)
+      加 --to-mysql 时, 同时把 10 张表写入远程 MySQL (连接配置见 common/db_config.py)
+
+运行 (在仓库根目录):
+    python3 logic/PFTSCE01019153/process_data_compare.py                 # 只产出 CSV
+    python3 logic/PFTSCE01019153/process_data_compare.py --to-mysql      # CSV + 写远程库
+    python3 logic/PFTSCE01019153/process_data_compare.py --to-mysql --create-tables  # 远程表不存在时自动建表
 
 以 previous_logic/process_data_compare.py 为基础, 10 张 ADS 表字段保持完全一致,
 两期数据 UNION 进同一套表, 用 period_granularity (2025H1 / 2026H1) 区分。
@@ -22,8 +28,10 @@
      作为本景区特色指标补充 (只是 KPI 表多一行, 不改表结构)。
 """
 
+import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -33,6 +41,7 @@ SCENIC_ID = "PFTSCE01019153"
 SCENIC_NAME = "黔灵山"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))  # 便于 import common.mysql_client
 SRC_DIR = REPO_ROOT / "src_data" / SCENIC_ID
 OUTPUT_DIR = REPO_ROOT / "sink_data" / SCENIC_ID
 DASHBOARD_TEMPLATE = REPO_ROOT / "previous_logic" / "dashboard.html"
@@ -573,6 +582,11 @@ def write_dashboard_html(compare_payload, out_path):
 
 
 def main():
+    ap = argparse.ArgumentParser(description=f"{SCENIC_NAME}({SCENIC_ID}) 客群同比加工")
+    ap.add_argument("--to-mysql", action="store_true", help="同时把 10 张 ADS 表写入远程 MySQL")
+    ap.add_argument("--create-tables", action="store_true", help="远程表不存在时按 CSV 结构自动建表")
+    args = ap.parse_args()
+
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     anchor_city_full, peak_months = detect_anchor(SRC_DIR / PERIODS[ANCHOR_PERIOD_INDEX]["file"])
@@ -594,9 +608,11 @@ def main():
         all_tables[sa][tbl], all_tables[sb][tbl] = add_growth(
             all_tables[sa][tbl], all_tables[sb][tbl], keys, val_col, out_col)
 
+    merged_tables = {}
     for tbl in all_tables[sa]:
         merged = pd.concat([all_tables[p["suffix"]][tbl] for p in PERIODS], ignore_index=True)
         merged.to_csv(OUTPUT_DIR / f"{tbl}.csv", index=False, encoding="utf-8-sig")
+        merged_tables[tbl] = merged
     print(f"\n✅ 已合并输出 {len(all_tables[sa])} 张 ADS 表到 {OUTPUT_DIR.relative_to(REPO_ROOT)}/ (两期 UNION)")
 
     # ---- 对比大屏 JSON / HTML ----
@@ -621,6 +637,12 @@ def main():
         json.dump(compare_payload, fp, ensure_ascii=False, indent=2)
     write_dashboard_html(compare_payload, OUTPUT_DIR / "dashboard.html")
     print("✅ 已生成 dashboard_compare.json / dashboard.html")
+
+    if args.to_mysql:
+        from common.mysql_client import write_tables
+        print("\n📤 写入远程 MySQL ...")
+        write_tables(merged_tables, create_if_missing=args.create_tables)
+        print("✅ 远程库写入完成")
 
 
 if __name__ == "__main__":

@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 本地数据库配置 (含密码), 不提交
+common/db_config.py
+*.pem
