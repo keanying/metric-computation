@@ -1,0 +1,2520 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>景区客群同比对比大屏</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+<style>
+:root{
+    --bg-deep:#040818;
+    --panel:rgba(14,28,72,.55);
+    --panel-2:rgba(14,28,72,.35);
+    --panel-border:rgba(82,142,255,.22);
+    --line:rgba(82,142,255,.18);
+    --c1:#3ecbff; --c2:#6c8cff; --c3:#ffd166; --c4:#ff5d8f;
+    --c5:#22e0a1; --c6:#b388ff; --c7:#ff9966;
+    --text:#e8efff; --text-2:#9fb3d9; --text-3:#5d77ad;
+    --period-a:#6c8cff;  /* 旧期配色: 蓝紫 */
+    --period-b:#3ecbff;  /* 新期配色: 青蓝 */
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{
+    width:100%;height:100%;
+    background:
+        radial-gradient(ellipse at top, #0e2470 0%, transparent 55%),
+        radial-gradient(ellipse at bottom right, #1a0d4e 0%, transparent 55%),
+        var(--bg-deep);
+    color:var(--text);
+    font-family:"PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+    overflow:hidden;letter-spacing:.3px;
+}
+body::before{
+    content:"";position:fixed;inset:0;
+    background-image:
+        linear-gradient(rgba(82,142,255,.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(82,142,255,.04) 1px, transparent 1px);
+    background-size:48px 48px;
+    pointer-events:none;
+    mask-image:radial-gradient(ellipse at center, #000 30%, transparent 80%);
+}
+
+.canvas{
+    width:1920px;height:1080px;
+    position:absolute;top:50%;left:50%;
+    transform:translate(-50%,-50%) scale(var(--scale,1));
+    transform-origin:center center;
+    padding:16px 26px;
+    display:grid;
+    grid-template-rows:56px 168px 1fr 1fr;
+    gap:10px;
+}
+
+/* HEADER */
+.header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;position:relative;padding:0 6px;}
+.header::before,.header::after{content:"";position:absolute;bottom:4px;height:2px;width:300px;background:linear-gradient(90deg,transparent,var(--c1) 60%,transparent);}
+.header::before{left:0;} .header::after{right:0;transform:scaleX(-1);}
+.h-left,.h-right{display:flex;gap:12px;align-items:center;color:var(--text-2);font-size:12px;}
+.h-right{justify-content:flex-end;}
+.h-left .tag{padding:3px 9px;border:1px solid var(--panel-border);background:rgba(62,203,255,.06);color:var(--c1);font-size:11px;letter-spacing:1px;}
+.title h1{font-size:26px;font-weight:700;letter-spacing:6px;text-align:center;background:linear-gradient(180deg,#fff 0%,#7fb6ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 30px rgba(62,203,255,.4);}
+.title .sub{text-align:center;font-size:11px;color:var(--text-3);margin-top:2px;letter-spacing:2px;}
+.legend-period{display:flex;gap:14px;align-items:center;font-size:12px;}
+.legend-period .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;}
+.legend-period .a .dot{background:var(--period-a);box-shadow:0 0 6px var(--period-a);}
+.legend-period .b .dot{background:var(--period-b);box-shadow:0 0 6px var(--period-b);}
+.clock{font-family:"DIN Alternate",monospace;font-size:14px;color:var(--c1);}
+
+/* KPI COMPARE ROW (8 cards) */
+.kpi-row{display:grid;grid-template-columns:repeat(8,1fr);gap:9px;}
+.kpi{
+    position:relative;background:var(--panel);border:1px solid var(--panel-border);
+    border-top:3px solid var(--c1);padding:10px 12px;
+    display:flex;flex-direction:column;justify-content:space-between;
+    backdrop-filter:blur(6px);overflow:hidden;
+}
+.kpi::after{content:"";position:absolute;top:0;right:0;width:50px;height:50px;background:radial-gradient(circle at top right, rgba(62,203,255,.2), transparent 70%);}
+.kpi .cat{font-size:10px;color:var(--text-3);letter-spacing:1px;}
+.kpi .lbl{font-size:12px;color:var(--text-2);margin-top:1px;}
+.kpi .dual-value{display:flex;align-items:center;gap:6px;margin-top:6px;}
+.kpi .v-block{display:flex;flex-direction:column;align-items:flex-start;}
+.kpi .v-block .pd-label{font-size:9px;color:var(--text-3);}
+.kpi .v-block .pd-value{font-family:"DIN Alternate",sans-serif;font-size:20px;font-weight:700;line-height:1.1;}
+.kpi .v-block.a .pd-value{color:var(--period-a);}
+.kpi .v-block.b .pd-value{color:var(--period-b);}
+.kpi .arrow{font-size:14px;color:var(--text-3);}
+.kpi .growth-row{
+    margin-top:6px;padding-top:5px;border-top:1px dashed var(--line);
+    display:flex;justify-content:space-between;align-items:center;font-size:11px;
+}
+.kpi .growth{font-family:"DIN Alternate",monospace;font-weight:700;}
+.kpi .growth.up{color:var(--c5);} .kpi .growth.down{color:var(--c4);} .kpi .growth.flat{color:var(--text-2);}
+.kpi .growth::before{content:'▲ ';}
+.kpi .growth.down::before{content:'▼ ';}
+.kpi .growth.flat::before{content:'– ';}
+.kpi .insight{font-size:9px;color:var(--text-3);}
+
+/* MAIN GRID */
+.main{display:grid;grid-template-columns:repeat(12,1fr);gap:10px;min-height:0;}
+.card{position:relative;background:var(--panel);border:1px solid var(--panel-border);padding:8px 12px;display:flex;flex-direction:column;backdrop-filter:blur(6px);overflow:hidden;min-height:0;}
+.card::before,.card::after{content:"";position:absolute;width:10px;height:10px;border-color:var(--c1);border-style:solid;}
+.card::before{top:-1px;left:-1px;border-width:1px 0 0 1px;}
+.card::after{bottom:-1px;right:-1px;border-width:0 1px 1px 0;}
+.card-title{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--text);font-weight:500;letter-spacing:1px;margin-bottom:2px;padding:2px 0 3px;border-bottom:1px solid var(--line);}
+.card-title .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--c1);box-shadow:0 0 6px var(--c1);margin-right:6px;vertical-align:middle;}
+.card-title .right{font-size:10px;color:var(--text-3);font-weight:400;letter-spacing:0;}
+.card .chart{flex:1;min-height:0;}
+
+/* Row 1 */
+.c-gender{grid-column:span 2;}
+.c-age{grid-column:span 3;}
+.c-edu{grid-column:span 3;}
+.c-stage{grid-column:span 2;}
+.c-consume{grid-column:span 2;}
+/* Row 2 */
+.c-month{grid-column:span 5;}
+.c-traveldist{grid-column:span 2;}
+.c-scene{grid-column:span 3;}
+.c-source{grid-column:span 2;}
+
+/* 客源列表 (双期并列) */
+.rank-list{display:flex;flex-direction:column;gap:4px;padding:4px 2px 2px;flex:1;overflow:hidden;}
+.rank-row{display:grid;grid-template-columns:16px 1fr auto auto;align-items:center;gap:5px;font-size:10px;}
+.rank-row .rk{width:14px;height:14px;line-height:14px;text-align:center;background:rgba(62,203,255,.15);color:var(--c1);font-weight:700;font-size:9px;border-radius:2px;font-family:"DIN Alternate",monospace;}
+.rank-row .nm{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rank-row .va{color:var(--period-a);font-family:"DIN Alternate",monospace;font-size:10px;}
+.rank-row .vb{color:var(--period-b);font-family:"DIN Alternate",monospace;font-size:10px;font-weight:600;}
+
+.corner{position:absolute;width:18px;height:18px;border:2px solid var(--c1);pointer-events:none;}
+.corner.tl{top:8px;left:12px;border-right:none;border-bottom:none;}
+.corner.tr{top:8px;right:12px;border-left:none;border-bottom:none;}
+.corner.bl{bottom:8px;left:12px;border-right:none;border-top:none;}
+.corner.br{bottom:8px;right:12px;border-left:none;border-top:none;}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+.kpi,.card{animation:fadeUp .6s both;}
+</style>
+</head>
+<body>
+<div class="canvas" id="canvas">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+
+    <header class="header">
+        <div class="h-left">
+            <span class="tag">同比对比大屏</span>
+            <span id="scenicIdLabel">景区ID</span>
+        </div>
+        <div class="title">
+            <h1 id="scenicTitle">客群同比对比驾驶舱</h1>
+            <div class="sub" id="periodSub"></div>
+        </div>
+        <div class="h-right">
+            <div class="legend-period">
+                <span class="a"><span class="dot"></span><span id="legendA"></span></span>
+                <span class="b"><span class="dot"></span><span id="legendB"></span></span>
+            </div>
+            <span class="clock" id="clock"></span>
+        </div>
+    </header>
+
+    <section class="kpi-row" id="kpiRow"></section>
+
+    <!-- Row 1 -->
+    <section class="main">
+        <div class="card c-gender">
+            <div class="card-title"><span><span class="dot"></span>性别构成</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartGender"></div>
+        </div>
+        <div class="card c-age">
+            <div class="card-title"><span><span class="dot"></span>年龄分布</span><span class="right">00-17/18-30/31-45/46-60/60+</span></div>
+            <div class="chart" id="chartAge"></div>
+        </div>
+        <div class="card c-edu">
+            <div class="card-title"><span><span class="dot"></span>学历结构</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartEdu"></div>
+        </div>
+        <div class="card c-stage">
+            <div class="card-title"><span><span class="dot"></span>人生阶段</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartStage"></div>
+        </div>
+        <div class="card c-consume">
+            <div class="card-title"><span><span class="dot"></span>消费水平</span><span class="right">5 档</span></div>
+            <div class="chart" id="chartConsume"></div>
+        </div>
+    </section>
+
+    <!-- Row 2 -->
+    <section class="main">
+        <div class="card c-month">
+            <div class="card-title"><span><span class="dot"></span>月度出游趋势</span><span class="right">双期折线对比</span></div>
+            <div class="chart" id="chartMonth"></div>
+        </div>
+        <div class="card c-traveldist">
+            <div class="card-title"><span><span class="dot"></span>旅游距离偏好</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartDist"></div>
+        </div>
+        <div class="card c-scene">
+            <div class="card-title"><span><span class="dot"></span>景点偏好 TGI</span><span class="right">双期对比</span></div>
+            <div class="chart" id="chartScene"></div>
+        </div>
+        <div class="card c-source">
+            <div class="card-title"><span><span class="dot"></span>客源省份 TOP8</span><span class="right">占比双期</span></div>
+            <div class="rank-list" id="srcList"></div>
+        </div>
+    </section>
+</div>
+
+<script>
+const DATA = {
+  "scenic_base_name": "A级景区",
+  "period_a": {
+    "suffix": "2025H1",
+    "label": "2025年1月1日-6月30日",
+    "scenic_id": "PFTSCM00000001"
+  },
+  "period_b": {
+    "suffix": "2026H1",
+    "label": "2026年1月1日-6月30日",
+    "scenic_id": "PFTSCM00000001"
+  },
+  "kpi_compare": [
+    {
+      "分类": "客源构成",
+      "名称": "本地客群占比",
+      "value_a": 25.61,
+      "value_b": 24.4,
+      "unit": "%",
+      "growth": -1.2,
+      "tgi_a": 100,
+      "tgi_b": 100
+    },
+    {
+      "分类": "客源构成",
+      "名称": "长途游客占比",
+      "value_a": 31.91,
+      "value_b": 33.1,
+      "unit": "%",
+      "growth": 1.2,
+      "tgi_a": 257,
+      "tgi_b": 266
+    },
+    {
+      "分类": "人群属性",
+      "名称": "上班族占比",
+      "value_a": 53.55,
+      "value_b": 57.78,
+      "unit": "%",
+      "growth": 4.2,
+      "tgi_a": 120,
+      "tgi_b": 130
+    },
+    {
+      "分类": "人群属性",
+      "名称": "有孩家庭占比",
+      "value_a": 57.88,
+      "value_b": 59.04,
+      "unit": "%",
+      "growth": 1.2,
+      "tgi_a": 109,
+      "tgi_b": 111
+    },
+    {
+      "分类": "学历构成",
+      "名称": "本科及以上学历",
+      "value_a": 40.94,
+      "value_b": 36.72,
+      "unit": "%",
+      "growth": -4.2,
+      "tgi_a": 0,
+      "tgi_b": 0
+    },
+    {
+      "分类": "消费水平",
+      "名称": "中高消费人群",
+      "value_a": 32.85,
+      "value_b": 37.38,
+      "unit": "%",
+      "growth": 4.5,
+      "tgi_a": 0,
+      "tgi_b": 0
+    },
+    {
+      "分类": "消费水平",
+      "名称": "星级酒店偏好",
+      "value_a": 38.56,
+      "value_b": 41.13,
+      "unit": "%",
+      "growth": 2.6,
+      "tgi_a": 215,
+      "tgi_b": 230
+    },
+    {
+      "分类": "景区粘性",
+      "名称": "国家级景点偏好",
+      "value_a": 33.85,
+      "value_b": 32.06,
+      "unit": "%",
+      "growth": -1.8,
+      "tgi_a": 331,
+      "tgi_b": 313
+    }
+  ],
+  "data_a": {
+    "scenic_id": "PFTSCM00000001",
+    "scenic_name": "A级景区",
+    "period_granularity": "2025H1",
+    "anchor_city": "甲省-甲一市",
+    "core_kpi": [
+      {
+        "分类": "客源构成",
+        "名称": "本地客群占比",
+        "数值": 25.61,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "甲一市常驻人口 持平大盘"
+      },
+      {
+        "分类": "客源构成",
+        "名称": "长途游客占比",
+        "数值": 31.91,
+        "单位": "%",
+        "tgi": 257,
+        "解读": "远途客群 大幅高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "上班族占比",
+        "数值": 53.55,
+        "单位": "%",
+        "tgi": 120,
+        "解读": "主力消费人群 高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "有孩家庭占比",
+        "数值": 57.88,
+        "单位": "%",
+        "tgi": 109,
+        "解读": "亲子家庭客群 略高于大盘"
+      },
+      {
+        "分类": "学历构成",
+        "名称": "本科及以上学历",
+        "数值": 40.94,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高学历客群占比"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "中高消费人群",
+        "数值": 32.85,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "次高+高消费合计"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "星级酒店偏好",
+        "数值": 38.56,
+        "单位": "%",
+        "tgi": 215,
+        "解读": "高端住宿 大幅高于大盘"
+      },
+      {
+        "分类": "景区粘性",
+        "名称": "国家级景点偏好",
+        "数值": 33.85,
+        "单位": "%",
+        "tgi": 331,
+        "解读": "文化深度游 大幅高于大盘"
+      }
+    ],
+    "sub_kpi": [
+      {
+        "分类": "年龄构成",
+        "名称": "31-60岁中坚",
+        "数值": 61.67,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "家庭/休闲度假主力"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "18-30岁青年",
+        "数值": 28.72,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "年轻打卡客群"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "61岁以上银发",
+        "数值": 0.77,
+        "单位": "%",
+        "tgi": 61,
+        "解读": "银发客群 低于大盘"
+      },
+      {
+        "分类": "性别构成",
+        "名称": "女性占比",
+        "数值": 45.09,
+        "单位": "%",
+        "tgi": 85,
+        "解读": "女性客群 略低于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "有车家庭占比",
+        "数值": 90.82,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "出行自由度 持平大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "公交通勤",
+        "数值": 68.12,
+        "单位": "%",
+        "tgi": 93,
+        "解读": "本地公共交通 略低于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "地铁通勤",
+        "数值": 13.8,
+        "单位": "%",
+        "tgi": 121,
+        "解读": "城市化指标 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮51-100元",
+        "数值": 52.06,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "主流餐饮档位 持平大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮100+元",
+        "数值": 9.02,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高客单餐饮"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店451-1000元",
+        "数值": 10.94,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端住宿"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店1000+元",
+        "数值": 1.99,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "豪华型住宿"
+      },
+      {
+        "分类": "设备消费",
+        "名称": "手机4000+元",
+        "数值": 32.24,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端机型用户"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "10月出游峰值",
+        "数值": 71.1,
+        "单位": "%",
+        "tgi": 182,
+        "解读": "国庆秋游季 大幅高于大盘"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "4月出游次峰",
+        "数值": 55.46,
+        "单位": "%",
+        "tgi": 192,
+        "解读": "春游季 大幅高于大盘"
+      },
+      {
+        "分类": "购物偏好",
+        "名称": "综合商场偏好",
+        "数值": 36.61,
+        "单位": "%",
+        "tgi": 113,
+        "解读": "购物中心型 略高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "风景名胜偏好",
+        "数值": 24.13,
+        "单位": "%",
+        "tgi": 210,
+        "解读": "自然风光客群 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "公园偏好",
+        "数值": 31.44,
+        "单位": "%",
+        "tgi": 178,
+        "解读": "休闲型客群 大幅高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "大学生占比",
+        "数值": 5.86,
+        "单位": "%",
+        "tgi": 63,
+        "解读": "学生群体 低于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "退休游客占比",
+        "数值": 1.75,
+        "单位": "%",
+        "tgi": 57,
+        "解读": "银发市场 低于大盘"
+      }
+    ],
+    "gender": [
+      {
+        "name": "男",
+        "value": 54.91,
+        "tgi": 117
+      },
+      {
+        "name": "女",
+        "value": 45.09,
+        "tgi": 85
+      }
+    ],
+    "age": [
+      {
+        "name": "00-17",
+        "value": 8.84,
+        "tgi": 109
+      },
+      {
+        "name": "18-30",
+        "value": 28.72,
+        "tgi": 77
+      },
+      {
+        "name": "31-45",
+        "value": 47.13,
+        "tgi": 135
+      },
+      {
+        "name": "46-60",
+        "value": 14.54,
+        "tgi": 80
+      },
+      {
+        "name": "60以上",
+        "value": 0.77,
+        "tgi": 61
+      }
+    ],
+    "education": [
+      {
+        "name": "小学",
+        "value": 9.53,
+        "tgi": 68
+      },
+      {
+        "name": "初高中",
+        "value": 39.98,
+        "tgi": 104
+      },
+      {
+        "name": "大专",
+        "value": 9.55,
+        "tgi": 112
+      },
+      {
+        "name": "本科",
+        "value": 37.12,
+        "tgi": 101
+      },
+      {
+        "name": "硕士及以上",
+        "value": 3.82,
+        "tgi": 161
+      }
+    ],
+    "lifestage": [
+      {
+        "name": "中学生",
+        "value": 8.64,
+        "tgi": 88
+      },
+      {
+        "name": "大学生",
+        "value": 5.86,
+        "tgi": 63
+      },
+      {
+        "name": "上班族",
+        "value": 53.55,
+        "tgi": 120
+      },
+      {
+        "name": "自由职业",
+        "value": 30.2,
+        "tgi": 91
+      },
+      {
+        "name": "退休",
+        "value": 1.75,
+        "tgi": 57
+      }
+    ],
+    "consume_level": [
+      {
+        "name": "低",
+        "value": 12.66,
+        "tgi": 119
+      },
+      {
+        "name": "次低",
+        "value": 21.88,
+        "tgi": 106
+      },
+      {
+        "name": "中",
+        "value": 32.61,
+        "tgi": 87
+      },
+      {
+        "name": "次高",
+        "value": 20.32,
+        "tgi": 98
+      },
+      {
+        "name": "高",
+        "value": 12.53,
+        "tgi": 118
+      }
+    ],
+    "travel_dist": [
+      {
+        "name": "近途",
+        "value": 23.48,
+        "tgi": 129
+      },
+      {
+        "name": "中途",
+        "value": 21.06,
+        "tgi": 209
+      },
+      {
+        "name": "长途",
+        "value": 31.91,
+        "tgi": 257
+      },
+      {
+        "name": "无出游",
+        "value": 23.55,
+        "tgi": 40
+      }
+    ],
+    "travel_month": [
+      {
+        "name": "01月",
+        "value": 22.86,
+        "tgi": 102
+      },
+      {
+        "name": "02月",
+        "value": 47.94,
+        "tgi": 128
+      },
+      {
+        "name": "03月",
+        "value": 45.29,
+        "tgi": 140
+      },
+      {
+        "name": "04月",
+        "value": 55.46,
+        "tgi": 192
+      },
+      {
+        "name": "05月",
+        "value": 28.56,
+        "tgi": 97
+      },
+      {
+        "name": "06月",
+        "value": 31.76,
+        "tgi": 125
+      },
+      {
+        "name": "07月",
+        "value": 47.03,
+        "tgi": 160
+      },
+      {
+        "name": "08月",
+        "value": 47.91,
+        "tgi": 118
+      },
+      {
+        "name": "09月",
+        "value": 26.6,
+        "tgi": 83
+      },
+      {
+        "name": "10月",
+        "value": 71.1,
+        "tgi": 182
+      },
+      {
+        "name": "11月",
+        "value": 27.02,
+        "tgi": 132
+      },
+      {
+        "name": "12月",
+        "value": 18.54,
+        "tgi": 95
+      }
+    ],
+    "pref_scene": [
+      {
+        "name": "国家级景点",
+        "value": 33.85,
+        "tgi": 331
+      },
+      {
+        "name": "公园",
+        "value": 31.44,
+        "tgi": 178
+      },
+      {
+        "name": "风景名胜",
+        "value": 24.13,
+        "tgi": 210
+      },
+      {
+        "name": "城市广场",
+        "value": 7.32,
+        "tgi": 91
+      },
+      {
+        "name": "寺庙道观",
+        "value": 1.7,
+        "tgi": 202
+      },
+      {
+        "name": "世界遗产",
+        "value": 1.2,
+        "tgi": 240
+      },
+      {
+        "name": "植物园",
+        "value": 0.49,
+        "tgi": 132
+      },
+      {
+        "name": "动物园",
+        "value": 0.37,
+        "tgi": 112
+      }
+    ],
+    "source_province": [
+      {
+        "rank": 1,
+        "name": "甲省",
+        "value": 39.36
+      },
+      {
+        "rank": 2,
+        "name": "丙省",
+        "value": 6.53
+      },
+      {
+        "rank": 3,
+        "name": "午省",
+        "value": 5.13
+      },
+      {
+        "rank": 4,
+        "name": "申省",
+        "value": 4.57
+      },
+      {
+        "rank": 5,
+        "name": "戊省",
+        "value": 4.24
+      },
+      {
+        "rank": 6,
+        "name": "子省",
+        "value": 3.91
+      },
+      {
+        "rank": 7,
+        "name": "丑省",
+        "value": 3.84
+      },
+      {
+        "rank": 8,
+        "name": "卯省",
+        "value": 3.64
+      },
+      {
+        "rank": 9,
+        "name": "丁省",
+        "value": 3.35
+      },
+      {
+        "rank": 10,
+        "name": "辛省",
+        "value": 3.32
+      }
+    ],
+    "source_city_ranked": [
+      {
+        "rank": 1,
+        "name": "甲一市",
+        "value": 25.61
+      },
+      {
+        "rank": 2,
+        "name": "甲十四市",
+        "value": 3.01
+      },
+      {
+        "rank": 3,
+        "name": "甲十市",
+        "value": 2.15
+      },
+      {
+        "rank": 4,
+        "name": "子六市",
+        "value": 1.86
+      },
+      {
+        "rank": 5,
+        "name": "戊十一市",
+        "value": 1.81
+      },
+      {
+        "rank": 6,
+        "name": "甲五市",
+        "value": 1.79
+      },
+      {
+        "rank": 7,
+        "name": "甲四市",
+        "value": 1.2
+      },
+      {
+        "rank": 8,
+        "name": "午十四市",
+        "value": 1.19
+      },
+      {
+        "rank": 9,
+        "name": "申八市",
+        "value": 1.19
+      },
+      {
+        "rank": 10,
+        "name": "丙十四市",
+        "value": 1.14
+      }
+    ],
+    "source_intra_province": [
+      {
+        "rank": 1,
+        "name": "甲一市",
+        "value": 25.61
+      },
+      {
+        "rank": 2,
+        "name": "甲十四市",
+        "value": 3.01
+      },
+      {
+        "rank": 3,
+        "name": "甲十市",
+        "value": 2.15
+      },
+      {
+        "rank": 4,
+        "name": "甲五市",
+        "value": 1.79
+      },
+      {
+        "rank": 5,
+        "name": "甲四市",
+        "value": 1.2
+      },
+      {
+        "rank": 6,
+        "name": "甲二市",
+        "value": 1.06
+      },
+      {
+        "rank": 7,
+        "name": "甲九市",
+        "value": 0.84
+      },
+      {
+        "rank": 8,
+        "name": "甲三市",
+        "value": 0.83
+      },
+      {
+        "rank": 9,
+        "name": "甲十一市",
+        "value": 0.83
+      },
+      {
+        "rank": 10,
+        "name": "甲七市",
+        "value": 0.65
+      }
+    ],
+    "poi_by_category": {
+      "基础设施": [
+        {
+          "rank": 1,
+          "name": "示例交通站点02",
+          "city": "甲一市",
+          "heat": 5363
+        },
+        {
+          "rank": 2,
+          "name": "示例交通站点01",
+          "city": "甲一市",
+          "heat": 5340
+        },
+        {
+          "rank": 3,
+          "name": "示例交通站点03",
+          "city": "甲一市",
+          "heat": 5014
+        },
+        {
+          "rank": 4,
+          "name": "示例交通站点04",
+          "city": "甲一市",
+          "heat": 4932
+        },
+        {
+          "rank": 5,
+          "name": "示例交通站点05",
+          "city": "甲一市",
+          "heat": 4918
+        },
+        {
+          "rank": 6,
+          "name": "示例交通站点06",
+          "city": "甲一市",
+          "heat": 4711
+        }
+      ],
+      "娱乐休闲": [
+        {
+          "rank": 1,
+          "name": "示例休闲馆01",
+          "city": "甲一市",
+          "heat": 4694
+        },
+        {
+          "rank": 2,
+          "name": "示例休闲馆02",
+          "city": "甲一市",
+          "heat": 4369
+        },
+        {
+          "rank": 3,
+          "name": "示例休闲馆03",
+          "city": "甲一市",
+          "heat": 4232
+        },
+        {
+          "rank": 4,
+          "name": "示例休闲馆04",
+          "city": "甲一市",
+          "heat": 4141
+        },
+        {
+          "rank": 5,
+          "name": "示例休闲馆05",
+          "city": "甲一市",
+          "heat": 4074
+        },
+        {
+          "rank": 6,
+          "name": "示例休闲馆06",
+          "city": "甲一市",
+          "heat": 4072
+        }
+      ],
+      "教育学校": [
+        {
+          "rank": 1,
+          "name": "示例学校01",
+          "city": "甲一市",
+          "heat": 5228
+        },
+        {
+          "rank": 2,
+          "name": "示例学校02",
+          "city": "甲一市",
+          "heat": 4662
+        },
+        {
+          "rank": 3,
+          "name": "示例学校04",
+          "city": "甲一市",
+          "heat": 4628
+        },
+        {
+          "rank": 4,
+          "name": "示例学校03",
+          "city": "甲一市",
+          "heat": 4586
+        },
+        {
+          "rank": 5,
+          "name": "示例学校06",
+          "city": "甲一市",
+          "heat": 4585
+        },
+        {
+          "rank": 6,
+          "name": "示例学校05",
+          "city": "甲一市",
+          "heat": 4471
+        }
+      ],
+      "文化场馆": [
+        {
+          "rank": 1,
+          "name": "示例场馆01",
+          "city": "甲一市",
+          "heat": 5049
+        },
+        {
+          "rank": 2,
+          "name": "示例场馆02",
+          "city": "甲一市",
+          "heat": 4897
+        },
+        {
+          "rank": 3,
+          "name": "示例场馆03",
+          "city": "甲一市",
+          "heat": 4529
+        },
+        {
+          "rank": 4,
+          "name": "示例场馆04",
+          "city": "甲一市",
+          "heat": 4472
+        },
+        {
+          "rank": 5,
+          "name": "示例场馆07",
+          "city": "甲一市",
+          "heat": 4465
+        },
+        {
+          "rank": 6,
+          "name": "示例场馆08",
+          "city": "甲一市",
+          "heat": 4395
+        }
+      ],
+      "旅游景点": [
+        {
+          "rank": 1,
+          "name": "A级景区(示例)",
+          "city": "甲一市",
+          "heat": 5417
+        },
+        {
+          "rank": 2,
+          "name": "示例景点02",
+          "city": "甲一市",
+          "heat": 5248
+        },
+        {
+          "rank": 3,
+          "name": "示例景点04",
+          "city": "甲一市",
+          "heat": 4953
+        },
+        {
+          "rank": 4,
+          "name": "示例景点03",
+          "city": "甲二市",
+          "heat": 4938
+        },
+        {
+          "rank": 5,
+          "name": "示例景点05",
+          "city": "甲一市",
+          "heat": 4831
+        },
+        {
+          "rank": 6,
+          "name": "示例景点08",
+          "city": "甲一市",
+          "heat": 4709
+        }
+      ],
+      "生活服务": [
+        {
+          "rank": 1,
+          "name": "示例生活服务点01",
+          "city": "甲一市",
+          "heat": 5056
+        },
+        {
+          "rank": 2,
+          "name": "示例生活服务点02",
+          "city": "甲一市",
+          "heat": 4818
+        },
+        {
+          "rank": 3,
+          "name": "示例生活服务点04",
+          "city": "甲一市",
+          "heat": 4628
+        },
+        {
+          "rank": 4,
+          "name": "示例生活服务点03",
+          "city": "甲一市",
+          "heat": 4568
+        },
+        {
+          "rank": 5,
+          "name": "示例生活服务点05",
+          "city": "甲一市",
+          "heat": 4463
+        },
+        {
+          "rank": 6,
+          "name": "示例生活服务点08",
+          "city": "甲一市",
+          "heat": 4306
+        }
+      ],
+      "生活服务:旅行社": [
+        {
+          "rank": 1,
+          "name": "示例旅行社01",
+          "city": "丙一市",
+          "heat": 6096
+        },
+        {
+          "rank": 2,
+          "name": "示例旅行社02",
+          "city": "甲一市",
+          "heat": 5761
+        },
+        {
+          "rank": 3,
+          "name": "示例旅行社03",
+          "city": "甲一市",
+          "heat": 5663
+        },
+        {
+          "rank": 4,
+          "name": "示例旅行社04",
+          "city": "甲二市",
+          "heat": 5559
+        },
+        {
+          "rank": 5,
+          "name": "示例旅行社06",
+          "city": "甲一市",
+          "heat": 5424
+        },
+        {
+          "rank": 6,
+          "name": "示例旅行社05",
+          "city": "甲一市",
+          "heat": 5354
+        }
+      ],
+      "美食": [
+        {
+          "rank": 1,
+          "name": "示例餐厅01",
+          "city": "甲一市",
+          "heat": 5441
+        },
+        {
+          "rank": 2,
+          "name": "示例餐厅02",
+          "city": "甲一市",
+          "heat": 5190
+        },
+        {
+          "rank": 3,
+          "name": "示例餐厅03",
+          "city": "甲一市",
+          "heat": 5188
+        },
+        {
+          "rank": 4,
+          "name": "示例餐厅04",
+          "city": "甲一市",
+          "heat": 4949
+        },
+        {
+          "rank": 5,
+          "name": "示例餐厅05",
+          "city": "甲一市",
+          "heat": 4932
+        },
+        {
+          "rank": 6,
+          "name": "示例餐厅07",
+          "city": "甲一市",
+          "heat": 4776
+        }
+      ],
+      "购物": [
+        {
+          "rank": 1,
+          "name": "示例商场01",
+          "city": "甲一市",
+          "heat": 5216
+        },
+        {
+          "rank": 2,
+          "name": "示例商场03",
+          "city": "甲一市",
+          "heat": 4957
+        },
+        {
+          "rank": 3,
+          "name": "示例商场02",
+          "city": "甲一市",
+          "heat": 4793
+        },
+        {
+          "rank": 4,
+          "name": "示例商场04",
+          "city": "甲一市",
+          "heat": 4688
+        },
+        {
+          "rank": 5,
+          "name": "示例商场05",
+          "city": "甲三市",
+          "heat": 4669
+        },
+        {
+          "rank": 6,
+          "name": "示例商场09",
+          "city": "甲一市",
+          "heat": 4465
+        }
+      ],
+      "酒店宾馆": [
+        {
+          "rank": 1,
+          "name": "示例酒店01",
+          "city": "甲一市",
+          "heat": 6025
+        },
+        {
+          "rank": 2,
+          "name": "示例酒店02",
+          "city": "乙二市",
+          "heat": 5502
+        },
+        {
+          "rank": 3,
+          "name": "示例酒店04",
+          "city": "甲一市",
+          "heat": 5450
+        },
+        {
+          "rank": 4,
+          "name": "示例酒店03",
+          "city": "甲一市",
+          "heat": 5436
+        },
+        {
+          "rank": 5,
+          "name": "示例酒店05",
+          "city": "甲一市",
+          "heat": 5230
+        },
+        {
+          "rank": 6,
+          "name": "示例酒店07",
+          "city": "甲一市",
+          "heat": 5173
+        }
+      ]
+    }
+  },
+  "data_b": {
+    "scenic_id": "PFTSCM00000001",
+    "scenic_name": "A级景区",
+    "period_granularity": "2026H1",
+    "anchor_city": "甲省-甲一市",
+    "core_kpi": [
+      {
+        "分类": "客源构成",
+        "名称": "本地客群占比",
+        "数值": 24.4,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "甲一市常驻人口 持平大盘"
+      },
+      {
+        "分类": "客源构成",
+        "名称": "长途游客占比",
+        "数值": 33.1,
+        "单位": "%",
+        "tgi": 266,
+        "解读": "远途客群 大幅高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "上班族占比",
+        "数值": 57.78,
+        "单位": "%",
+        "tgi": 130,
+        "解读": "主力消费人群 高于大盘"
+      },
+      {
+        "分类": "人群属性",
+        "名称": "有孩家庭占比",
+        "数值": 59.04,
+        "单位": "%",
+        "tgi": 111,
+        "解读": "亲子家庭客群 略高于大盘"
+      },
+      {
+        "分类": "学历构成",
+        "名称": "本科及以上学历",
+        "数值": 36.72,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高学历客群占比"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "中高消费人群",
+        "数值": 37.38,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "次高+高消费合计"
+      },
+      {
+        "分类": "消费水平",
+        "名称": "星级酒店偏好",
+        "数值": 41.13,
+        "单位": "%",
+        "tgi": 230,
+        "解读": "高端住宿 大幅高于大盘"
+      },
+      {
+        "分类": "景区粘性",
+        "名称": "国家级景点偏好",
+        "数值": 32.06,
+        "单位": "%",
+        "tgi": 313,
+        "解读": "文化深度游 大幅高于大盘"
+      }
+    ],
+    "sub_kpi": [
+      {
+        "分类": "年龄构成",
+        "名称": "31-60岁中坚",
+        "数值": 60.89,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "家庭/休闲度假主力"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "18-30岁青年",
+        "数值": 29.23,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "年轻打卡客群"
+      },
+      {
+        "分类": "年龄构成",
+        "名称": "61岁以上银发",
+        "数值": 0.82,
+        "单位": "%",
+        "tgi": 65,
+        "解读": "银发客群 低于大盘"
+      },
+      {
+        "分类": "性别构成",
+        "名称": "女性占比",
+        "数值": 42.65,
+        "单位": "%",
+        "tgi": 80,
+        "解读": "女性客群 略低于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "有车家庭占比",
+        "数值": 91.73,
+        "单位": "%",
+        "tgi": 101,
+        "解读": "出行自由度 接近大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "公交通勤",
+        "数值": 67.6,
+        "单位": "%",
+        "tgi": 92,
+        "解读": "本地公共交通 略低于大盘"
+      },
+      {
+        "分类": "出行方式",
+        "名称": "地铁通勤",
+        "数值": 13.65,
+        "单位": "%",
+        "tgi": 120,
+        "解读": "城市化指标 高于大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮51-100元",
+        "数值": 52.1,
+        "单位": "%",
+        "tgi": 100,
+        "解读": "主流餐饮档位 持平大盘"
+      },
+      {
+        "分类": "餐饮消费",
+        "名称": "餐饮100+元",
+        "数值": 8.71,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "高客单餐饮"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店451-1000元",
+        "数值": 11.79,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端住宿"
+      },
+      {
+        "分类": "酒店消费",
+        "名称": "酒店1000+元",
+        "数值": 1.82,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "豪华型住宿"
+      },
+      {
+        "分类": "设备消费",
+        "名称": "手机4000+元",
+        "数值": 31.53,
+        "单位": "%",
+        "tgi": 0,
+        "解读": "中高端机型用户"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "10月出游峰值",
+        "数值": 73.95,
+        "单位": "%",
+        "tgi": 190,
+        "解读": "国庆秋游季 大幅高于大盘"
+      },
+      {
+        "分类": "出游季节",
+        "名称": "4月出游次峰",
+        "数值": 56.51,
+        "单位": "%",
+        "tgi": 195,
+        "解读": "春游季 大幅高于大盘"
+      },
+      {
+        "分类": "购物偏好",
+        "名称": "综合商场偏好",
+        "数值": 34.78,
+        "单位": "%",
+        "tgi": 107,
+        "解读": "购物中心型 略高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "风景名胜偏好",
+        "数值": 28.74,
+        "单位": "%",
+        "tgi": 250,
+        "解读": "自然风光客群 大幅高于大盘"
+      },
+      {
+        "分类": "景点粘性",
+        "名称": "公园偏好",
+        "数值": 29.78,
+        "单位": "%",
+        "tgi": 169,
+        "解读": "休闲型客群 大幅高于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "大学生占比",
+        "数值": 6.0,
+        "单位": "%",
+        "tgi": 65,
+        "解读": "学生群体 低于大盘"
+      },
+      {
+        "分类": "人生阶段",
+        "名称": "退休游客占比",
+        "数值": 1.7,
+        "单位": "%",
+        "tgi": 56,
+        "解读": "银发市场 低于大盘"
+      }
+    ],
+    "gender": [
+      {
+        "name": "男",
+        "value": 57.35,
+        "tgi": 122
+      },
+      {
+        "name": "女",
+        "value": 42.65,
+        "tgi": 80
+      }
+    ],
+    "age": [
+      {
+        "name": "00-17",
+        "value": 9.06,
+        "tgi": 112
+      },
+      {
+        "name": "18-30",
+        "value": 29.23,
+        "tgi": 78
+      },
+      {
+        "name": "31-45",
+        "value": 46.97,
+        "tgi": 134
+      },
+      {
+        "name": "46-60",
+        "value": 13.92,
+        "tgi": 76
+      },
+      {
+        "name": "60以上",
+        "value": 0.82,
+        "tgi": 65
+      }
+    ],
+    "education": [
+      {
+        "name": "小学",
+        "value": 10.58,
+        "tgi": 76
+      },
+      {
+        "name": "初高中",
+        "value": 42.13,
+        "tgi": 109
+      },
+      {
+        "name": "大专",
+        "value": 10.57,
+        "tgi": 124
+      },
+      {
+        "name": "本科",
+        "value": 32.93,
+        "tgi": 90
+      },
+      {
+        "name": "硕士及以上",
+        "value": 3.79,
+        "tgi": 159
+      }
+    ],
+    "lifestage": [
+      {
+        "name": "中学生",
+        "value": 8.32,
+        "tgi": 84
+      },
+      {
+        "name": "大学生",
+        "value": 6.0,
+        "tgi": 65
+      },
+      {
+        "name": "上班族",
+        "value": 57.78,
+        "tgi": 130
+      },
+      {
+        "name": "自由职业",
+        "value": 26.2,
+        "tgi": 79
+      },
+      {
+        "name": "退休",
+        "value": 1.7,
+        "tgi": 56
+      }
+    ],
+    "consume_level": [
+      {
+        "name": "低",
+        "value": 10.61,
+        "tgi": 99
+      },
+      {
+        "name": "次低",
+        "value": 18.95,
+        "tgi": 91
+      },
+      {
+        "name": "中",
+        "value": 33.06,
+        "tgi": 88
+      },
+      {
+        "name": "次高",
+        "value": 24.23,
+        "tgi": 117
+      },
+      {
+        "name": "高",
+        "value": 13.15,
+        "tgi": 124
+      }
+    ],
+    "travel_dist": [
+      {
+        "name": "近途",
+        "value": 22.69,
+        "tgi": 124
+      },
+      {
+        "name": "中途",
+        "value": 22.07,
+        "tgi": 219
+      },
+      {
+        "name": "长途",
+        "value": 33.1,
+        "tgi": 266
+      },
+      {
+        "name": "无出游",
+        "value": 22.14,
+        "tgi": 37
+      }
+    ],
+    "travel_month": [
+      {
+        "name": "01月",
+        "value": 22.07,
+        "tgi": 99
+      },
+      {
+        "name": "02月",
+        "value": 46.25,
+        "tgi": 124
+      },
+      {
+        "name": "03月",
+        "value": 40.44,
+        "tgi": 125
+      },
+      {
+        "name": "04月",
+        "value": 56.51,
+        "tgi": 195
+      },
+      {
+        "name": "05月",
+        "value": 28.13,
+        "tgi": 96
+      },
+      {
+        "name": "06月",
+        "value": 37.72,
+        "tgi": 148
+      },
+      {
+        "name": "07月",
+        "value": 42.55,
+        "tgi": 145
+      },
+      {
+        "name": "08月",
+        "value": 50.59,
+        "tgi": 124
+      },
+      {
+        "name": "09月",
+        "value": 31.93,
+        "tgi": 100
+      },
+      {
+        "name": "10月",
+        "value": 73.95,
+        "tgi": 190
+      },
+      {
+        "name": "11月",
+        "value": 26.19,
+        "tgi": 128
+      },
+      {
+        "name": "12月",
+        "value": 18.56,
+        "tgi": 95
+      }
+    ],
+    "pref_scene": [
+      {
+        "name": "国家级景点",
+        "value": 32.06,
+        "tgi": 313
+      },
+      {
+        "name": "公园",
+        "value": 29.78,
+        "tgi": 169
+      },
+      {
+        "name": "风景名胜",
+        "value": 28.74,
+        "tgi": 250
+      },
+      {
+        "name": "城市广场",
+        "value": 7.48,
+        "tgi": 93
+      },
+      {
+        "name": "寺庙道观",
+        "value": 1.97,
+        "tgi": 235
+      },
+      {
+        "name": "世界遗产",
+        "value": 1.19,
+        "tgi": 238
+      },
+      {
+        "name": "植物园",
+        "value": 0.53,
+        "tgi": 143
+      },
+      {
+        "name": "动物园",
+        "value": 0.38,
+        "tgi": 115
+      }
+    ],
+    "source_province": [
+      {
+        "rank": 1,
+        "name": "甲省",
+        "value": 38.99
+      },
+      {
+        "rank": 2,
+        "name": "丙省",
+        "value": 6.33
+      },
+      {
+        "rank": 3,
+        "name": "午省",
+        "value": 5.22
+      },
+      {
+        "rank": 4,
+        "name": "申省",
+        "value": 4.48
+      },
+      {
+        "rank": 5,
+        "name": "戊省",
+        "value": 4.08
+      },
+      {
+        "rank": 6,
+        "name": "子省",
+        "value": 3.97
+      },
+      {
+        "rank": 7,
+        "name": "丑省",
+        "value": 3.96
+      },
+      {
+        "rank": 8,
+        "name": "丁省",
+        "value": 3.58
+      },
+      {
+        "rank": 9,
+        "name": "卯省",
+        "value": 3.55
+      },
+      {
+        "rank": 10,
+        "name": "辛省",
+        "value": 3.37
+      }
+    ],
+    "source_city_ranked": [
+      {
+        "rank": 1,
+        "name": "甲一市",
+        "value": 24.4
+      },
+      {
+        "rank": 2,
+        "name": "甲十四市",
+        "value": 3.01
+      },
+      {
+        "rank": 3,
+        "name": "甲五市",
+        "value": 2.13
+      },
+      {
+        "rank": 4,
+        "name": "甲十市",
+        "value": 2.07
+      },
+      {
+        "rank": 5,
+        "name": "子六市",
+        "value": 1.96
+      },
+      {
+        "rank": 6,
+        "name": "戊十一市",
+        "value": 1.62
+      },
+      {
+        "rank": 7,
+        "name": "甲四市",
+        "value": 1.33
+      },
+      {
+        "rank": 8,
+        "name": "丙十四市",
+        "value": 1.15
+      },
+      {
+        "rank": 9,
+        "name": "午十四市",
+        "value": 1.13
+      },
+      {
+        "rank": 10,
+        "name": "申八市",
+        "value": 1.12
+      }
+    ],
+    "source_intra_province": [
+      {
+        "rank": 1,
+        "name": "甲一市",
+        "value": 24.4
+      },
+      {
+        "rank": 2,
+        "name": "甲十四市",
+        "value": 3.01
+      },
+      {
+        "rank": 3,
+        "name": "甲五市",
+        "value": 2.13
+      },
+      {
+        "rank": 4,
+        "name": "甲十市",
+        "value": 2.07
+      },
+      {
+        "rank": 5,
+        "name": "甲四市",
+        "value": 1.33
+      },
+      {
+        "rank": 6,
+        "name": "甲九市",
+        "value": 1.08
+      },
+      {
+        "rank": 7,
+        "name": "甲二市",
+        "value": 0.99
+      },
+      {
+        "rank": 8,
+        "name": "甲十一市",
+        "value": 0.95
+      },
+      {
+        "rank": 9,
+        "name": "甲三市",
+        "value": 0.87
+      },
+      {
+        "rank": 10,
+        "name": "甲十三市",
+        "value": 0.79
+      }
+    ],
+    "poi_by_category": {
+      "基础设施": [
+        {
+          "rank": 1,
+          "name": "示例交通站点01",
+          "city": "甲一市",
+          "heat": 5504
+        },
+        {
+          "rank": 2,
+          "name": "示例交通站点02",
+          "city": "甲一市",
+          "heat": 5039
+        },
+        {
+          "rank": 3,
+          "name": "示例交通站点03",
+          "city": "甲一市",
+          "heat": 4978
+        },
+        {
+          "rank": 4,
+          "name": "示例交通站点04",
+          "city": "甲一市",
+          "heat": 4907
+        },
+        {
+          "rank": 5,
+          "name": "示例交通站点06",
+          "city": "甲一市",
+          "heat": 4859
+        },
+        {
+          "rank": 6,
+          "name": "示例交通站点07",
+          "city": "甲一市",
+          "heat": 4830
+        }
+      ],
+      "娱乐休闲": [
+        {
+          "rank": 1,
+          "name": "示例休闲馆01",
+          "city": "甲一市",
+          "heat": 4681
+        },
+        {
+          "rank": 2,
+          "name": "示例休闲馆02",
+          "city": "甲一市",
+          "heat": 4400
+        },
+        {
+          "rank": 3,
+          "name": "示例休闲馆03",
+          "city": "甲一市",
+          "heat": 4297
+        },
+        {
+          "rank": 4,
+          "name": "示例休闲馆05",
+          "city": "甲一市",
+          "heat": 4082
+        },
+        {
+          "rank": 5,
+          "name": "示例休闲馆04",
+          "city": "甲一市",
+          "heat": 4065
+        },
+        {
+          "rank": 6,
+          "name": "示例休闲馆07",
+          "city": "甲一市",
+          "heat": 3923
+        }
+      ],
+      "教育学校": [
+        {
+          "rank": 1,
+          "name": "示例学校01",
+          "city": "甲一市",
+          "heat": 5282
+        },
+        {
+          "rank": 2,
+          "name": "示例学校03",
+          "city": "甲一市",
+          "heat": 4797
+        },
+        {
+          "rank": 3,
+          "name": "示例学校02",
+          "city": "甲一市",
+          "heat": 4731
+        },
+        {
+          "rank": 4,
+          "name": "示例学校04",
+          "city": "甲一市",
+          "heat": 4676
+        },
+        {
+          "rank": 5,
+          "name": "示例学校06",
+          "city": "甲一市",
+          "heat": 4453
+        },
+        {
+          "rank": 6,
+          "name": "示例学校05",
+          "city": "甲一市",
+          "heat": 4449
+        }
+      ],
+      "文化场馆": [
+        {
+          "rank": 1,
+          "name": "示例场馆01",
+          "city": "甲一市",
+          "heat": 5024
+        },
+        {
+          "rank": 2,
+          "name": "示例场馆03",
+          "city": "甲一市",
+          "heat": 4671
+        },
+        {
+          "rank": 3,
+          "name": "示例场馆02",
+          "city": "甲一市",
+          "heat": 4587
+        },
+        {
+          "rank": 4,
+          "name": "示例场馆05",
+          "city": "甲一市",
+          "heat": 4578
+        },
+        {
+          "rank": 5,
+          "name": "示例场馆04",
+          "city": "甲一市",
+          "heat": 4498
+        },
+        {
+          "rank": 6,
+          "name": "示例场馆06",
+          "city": "甲一市",
+          "heat": 4482
+        }
+      ],
+      "旅游景点": [
+        {
+          "rank": 1,
+          "name": "A级景区(示例)",
+          "city": "甲一市",
+          "heat": 5543
+        },
+        {
+          "rank": 2,
+          "name": "示例景点02",
+          "city": "甲一市",
+          "heat": 5035
+        },
+        {
+          "rank": 3,
+          "name": "示例景点06",
+          "city": "甲一市",
+          "heat": 4792
+        },
+        {
+          "rank": 4,
+          "name": "示例景点03",
+          "city": "甲二市",
+          "heat": 4777
+        },
+        {
+          "rank": 5,
+          "name": "示例景点05",
+          "city": "甲一市",
+          "heat": 4763
+        },
+        {
+          "rank": 6,
+          "name": "示例景点04",
+          "city": "甲一市",
+          "heat": 4698
+        }
+      ],
+      "生活服务": [
+        {
+          "rank": 1,
+          "name": "示例生活服务点01",
+          "city": "甲一市",
+          "heat": 5130
+        },
+        {
+          "rank": 2,
+          "name": "示例生活服务点02",
+          "city": "甲一市",
+          "heat": 4732
+        },
+        {
+          "rank": 3,
+          "name": "示例生活服务点03",
+          "city": "甲一市",
+          "heat": 4695
+        },
+        {
+          "rank": 4,
+          "name": "示例生活服务点06",
+          "city": "甲一市",
+          "heat": 4521
+        },
+        {
+          "rank": 5,
+          "name": "示例生活服务点11",
+          "city": "甲一市",
+          "heat": 4408
+        },
+        {
+          "rank": 6,
+          "name": "示例生活服务点08",
+          "city": "甲一市",
+          "heat": 4385
+        }
+      ],
+      "生活服务:旅行社": [
+        {
+          "rank": 1,
+          "name": "示例旅行社01",
+          "city": "丙一市",
+          "heat": 6064
+        },
+        {
+          "rank": 2,
+          "name": "示例旅行社02",
+          "city": "甲一市",
+          "heat": 5676
+        },
+        {
+          "rank": 3,
+          "name": "示例旅行社04",
+          "city": "甲二市",
+          "heat": 5429
+        },
+        {
+          "rank": 4,
+          "name": "示例旅行社05",
+          "city": "甲一市",
+          "heat": 5417
+        },
+        {
+          "rank": 5,
+          "name": "示例旅行社03",
+          "city": "甲一市",
+          "heat": 5410
+        },
+        {
+          "rank": 6,
+          "name": "示例旅行社06",
+          "city": "甲一市",
+          "heat": 5255
+        }
+      ],
+      "美食": [
+        {
+          "rank": 1,
+          "name": "示例餐厅01",
+          "city": "甲一市",
+          "heat": 5450
+        },
+        {
+          "rank": 2,
+          "name": "示例餐厅03",
+          "city": "甲一市",
+          "heat": 5147
+        },
+        {
+          "rank": 3,
+          "name": "示例餐厅02",
+          "city": "甲一市",
+          "heat": 5109
+        },
+        {
+          "rank": 4,
+          "name": "示例餐厅04",
+          "city": "甲一市",
+          "heat": 5031
+        },
+        {
+          "rank": 5,
+          "name": "示例餐厅05",
+          "city": "甲一市",
+          "heat": 4873
+        },
+        {
+          "rank": 6,
+          "name": "示例餐厅08",
+          "city": "甲一市",
+          "heat": 4861
+        }
+      ],
+      "购物": [
+        {
+          "rank": 1,
+          "name": "示例商场01",
+          "city": "甲一市",
+          "heat": 5133
+        },
+        {
+          "rank": 2,
+          "name": "示例商场02",
+          "city": "甲一市",
+          "heat": 5002
+        },
+        {
+          "rank": 3,
+          "name": "示例商场03",
+          "city": "甲一市",
+          "heat": 4766
+        },
+        {
+          "rank": 4,
+          "name": "示例商场04",
+          "city": "甲一市",
+          "heat": 4683
+        },
+        {
+          "rank": 5,
+          "name": "示例商场07",
+          "city": "甲一市",
+          "heat": 4528
+        },
+        {
+          "rank": 6,
+          "name": "示例商场05",
+          "city": "甲三市",
+          "heat": 4484
+        }
+      ],
+      "酒店宾馆": [
+        {
+          "rank": 1,
+          "name": "示例酒店01",
+          "city": "甲一市",
+          "heat": 6230
+        },
+        {
+          "rank": 2,
+          "name": "示例酒店02",
+          "city": "乙二市",
+          "heat": 5665
+        },
+        {
+          "rank": 3,
+          "name": "示例酒店03",
+          "city": "甲一市",
+          "heat": 5491
+        },
+        {
+          "rank": 4,
+          "name": "示例酒店04",
+          "city": "甲一市",
+          "heat": 5284
+        },
+        {
+          "rank": 5,
+          "name": "示例酒店06",
+          "city": "甲一市",
+          "heat": 5151
+        },
+        {
+          "rank": 6,
+          "name": "示例酒店05",
+          "city": "甲一市",
+          "heat": 5150
+        }
+      ]
+    }
+  }
+};
+const A = DATA.data_a, B = DATA.data_b;
+
+document.getElementById('scenicTitle').textContent = `${DATA.scenic_base_name} · 客群同比对比驾驶舱`;
+document.getElementById('periodSub').textContent = `${DATA.period_a.label}  VS  ${DATA.period_b.label}`;
+document.getElementById('scenicIdLabel').textContent = `${A.scenic_id}  ↔  ${B.scenic_id}`;
+document.getElementById('legendA').textContent = DATA.period_a.label;
+document.getElementById('legendB').textContent = DATA.period_b.label;
+
+function fit(){
+    const s = Math.min(window.innerWidth/1920, window.innerHeight/1080);
+    document.getElementById('canvas').style.setProperty('--scale', s);
+}
+window.addEventListener('resize', () => { fit(); resizeAll(); });
+fit();
+
+function pad(n){ return n<10?'0'+n:n; }
+function tick(){
+    const d = new Date();
+    document.getElementById('clock').textContent = pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+}
+tick(); setInterval(tick, 1000);
+
+/* ===== KPI 对比卡 ===== */
+function renderKPI(){
+    document.getElementById('kpiRow').innerHTML = DATA.kpi_compare.map(k => {
+        const g = k.growth;
+        let growthClass = 'flat', growthText = '持平';
+        if (g !== null) {
+            growthClass = g > 0.5 ? 'up' : g < -0.5 ? 'down' : 'flat';
+            growthText = (g > 0 ? '+' : '') + g + 'pp';
+        }
+        return `<div class="kpi">
+            <div><div class="cat">${k['分类']}</div><div class="lbl">${k['名称']}</div></div>
+            <div class="dual-value">
+                <div class="v-block a"><span class="pd-label">${DATA.period_a.suffix}</span><span class="pd-value">${k.value_a}${k.unit}</span></div>
+                <span class="arrow">→</span>
+                <div class="v-block b"><span class="pd-label">${DATA.period_b.suffix}</span><span class="pd-value">${k.value_b}${k.unit}</span></div>
+            </div>
+            <div class="growth-row">
+                <span class="growth ${growthClass}">${growthText}</span>
+                <span class="insight">TGI ${k.tgi_a}→${k.tgi_b}</span>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+/* ===== 客源省份列表 (双期) ===== */
+function renderSourceList(){
+    const listA = A.source_province, listB = B.source_province;
+    // 以 B (新期) 排序为准, 查找 A 中对应省份的值
+    const top = listB.slice(0, 8);
+    document.getElementById('srcList').innerHTML = top.map((p, i) => {
+        const inA = listA.find(x => x.name === p.name);
+        const va = inA ? inA.value.toFixed(1) : '-';
+        return `<div class="rank-row">
+            <span class="rk">${i+1}</span>
+            <span class="nm">${p.name}</span>
+            <span class="va">${va}%</span>
+            <span class="vb">${p.value.toFixed(1)}%</span>
+        </div>`;
+    }).join('');
+}
+
+const charts = {};
+function mk(id, opt){ const c = echarts.init(document.getElementById(id)); c.setOption(opt); charts[id] = c; }
+function resizeAll(){ Object.values(charts).forEach(c => c.resize()); }
+
+const axisStyle = {
+    axisLine:{lineStyle:{color:'rgba(159,179,217,.35)'}},
+    axisTick:{show:false},
+    axisLabel:{color:'#9fb3d9', fontSize:10},
+    splitLine:{lineStyle:{color:'rgba(82,142,255,.08)', type:'dashed'}}
+};
+const tipBase = {backgroundColor:'rgba(10,21,53,.95)', borderColor:'#3ecbff', textStyle:{color:'#fff', fontSize:11}};
+const legendStyle = {top:0, right:6, textStyle:{color:'#9fb3d9', fontSize:10}, itemWidth:10, itemHeight:6};
+const COLOR_A = '#6c8cff', COLOR_B = '#3ecbff';
+
+function seriesFor(list, key='name'){ return list.map(x => x[key]); }
+function valueByName(list, name){ const r = list.find(x => x.name === name); return r ? r.value : 0; }
+
+/* 1. 性别: 双柱对比 */
+mk('chartGender', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:['男','女'], ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:['男','女'].map(n=>valueByName(A.gender,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:['男','女'].map(n=>valueByName(B.gender,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 2. 年龄: 双柱对比 (5档) */
+const ageNames = A.age.map(a=>a.name);
+mk('chartAge', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:ageNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:ageNames.map(n=>valueByName(A.age,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:ageNames.map(n=>valueByName(B.age,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 3. 学历: 双柱对比 */
+const eduNames = A.education.map(e=>e.name);
+mk('chartEdu', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:10, bottom:24, left:32, containLabel:true},
+    xAxis:{type:'category', data:eduNames, ...axisStyle, axisLabel:{...axisStyle.axisLabel, interval:0, rotate:0}},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:eduNames.map(n=>valueByName(A.education,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:eduNames.map(n=>valueByName(B.education,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 4. 人生阶段: 双柱横向对比 */
+const stageNames = A.lifestage.map(s=>s.name);
+mk('chartStage', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:14, bottom:8, left:6, containLabel:true},
+    xAxis:{type:'value', show:false},
+    yAxis:{type:'category', data:stageNames, ...axisStyle, axisLine:{show:false}, axisLabel:{color:'#9fb3d9', fontSize:10}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:stageNames.map(n=>valueByName(A.lifestage,n)), barWidth:'26%', itemStyle:{color:COLOR_A, borderRadius:[0,3,3,0]}},
+        {name:DATA.period_b.label, type:'bar', data:stageNames.map(n=>valueByName(B.lifestage,n)), barWidth:'26%', itemStyle:{color:COLOR_B, borderRadius:[0,3,3,0]}},
+    ]
+});
+
+/* 5. 消费水平: 双柱对比 */
+const consumeNames = ['低','次低','中','次高','高'];
+mk('chartConsume', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:10, bottom:20, left:28, containLabel:true},
+    xAxis:{type:'category', data:consumeNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:consumeNames.map(n=>valueByName(A.consume_level,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:consumeNames.map(n=>valueByName(B.consume_level,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 6. 月度趋势: 双折线对比 */
+const monthNames = A.travel_month.map(m=>m.name);
+mk('chartMonth', {
+    tooltip:{trigger:'axis', ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:16, bottom:20, left:32, containLabel:true},
+    xAxis:{type:'category', data:monthNames, ...axisStyle, boundaryGap:false},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'line', smooth:true, symbol:'circle', symbolSize:5,
+         data:monthNames.map(n=>valueByName(A.travel_month,n)),
+         lineStyle:{color:COLOR_A, width:2}, itemStyle:{color:COLOR_A}},
+        {name:DATA.period_b.label, type:'line', smooth:true, symbol:'circle', symbolSize:6,
+         data:monthNames.map(n=>valueByName(B.travel_month,n)),
+         lineStyle:{color:COLOR_B, width:2.5}, itemStyle:{color:COLOR_B},
+         areaStyle:{color:new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(62,203,255,.35)'},{offset:1,color:'rgba(62,203,255,0)'}])}},
+    ]
+});
+
+/* 7. 旅游距离: 双柱对比 */
+const distNames = A.travel_dist.map(d=>d.name);
+mk('chartDist', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    grid:{top:8, right:10, bottom:20, left:28, containLabel:true},
+    xAxis:{type:'category', data:distNames, ...axisStyle},
+    yAxis:{type:'value', ...axisStyle, axisLabel:{...axisStyle.axisLabel, formatter:'{value}%'}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:distNames.map(n=>valueByName(A.travel_dist,n)), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[3,3,0,0]}},
+        {name:DATA.period_b.label, type:'bar', data:distNames.map(n=>valueByName(B.travel_dist,n)), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[3,3,0,0]}},
+    ]
+});
+
+/* 8. 景点偏好 TGI: 双柱横向对比 */
+const sceneNames = [...new Set([...A.pref_scene.map(s=>s.name), ...B.pref_scene.map(s=>s.name)])].slice(0, 6);
+mk('chartScene', {
+    tooltip:{trigger:'axis', axisPointer:{type:'shadow'}, ...tipBase},
+    legend: legendStyle,
+    grid:{top:26, right:36, bottom:6, left:6, containLabel:true},
+    xAxis:{type:'value', show:false},
+    yAxis:{type:'category', data:sceneNames.slice().reverse(), ...axisStyle, axisLine:{show:false}, axisLabel:{color:'#9fb3d9', fontSize:10}},
+    series:[
+        {name:DATA.period_a.label, type:'bar', data:sceneNames.slice().reverse().map(n=>{const r=A.pref_scene.find(x=>x.name===n);return r?r.tgi:0;}), barWidth:'28%', itemStyle:{color:COLOR_A, borderRadius:[0,3,3,0]}},
+        {name:DATA.period_b.label, type:'bar', data:sceneNames.slice().reverse().map(n=>{const r=B.pref_scene.find(x=>x.name===n);return r?r.tgi:0;}), barWidth:'28%', itemStyle:{color:COLOR_B, borderRadius:[0,3,3,0]}},
+    ]
+});
+
+renderKPI();
+renderSourceList();
+</script>
+</body>
+</html>
